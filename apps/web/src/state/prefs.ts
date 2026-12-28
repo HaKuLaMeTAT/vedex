@@ -97,6 +97,7 @@ export interface PrefsData {
   sidebarScope?: SidebarScope;
   /** Which of Projects and Quick chats comes first in the sidebar. */
   manualProjectOrder?: string[];
+  neonWriting?: boolean;
   sidebarOrder?: SidebarOrder;
   /** Explicit open (true) or closed (false) state of sidebar groups (older, missing, automated runs). */
   sidebarGroupsOpen?: Record<string, boolean>;
@@ -309,6 +310,7 @@ interface UiPrefs {
   sidebarCollapsed: boolean;
   sidebarScope: SidebarScope;
   manualProjectOrder: string[];
+  neonWriting: boolean;
   sidebarOrder: SidebarOrder;
   sidebarGroupsOpen: Record<string, boolean>;
   sidebarWidth: number;
@@ -351,6 +353,7 @@ function derived(prefs: PrefsData): UiPrefs {
     sidebarCollapsed: prefs.sidebarCollapsed ?? false,
     sidebarScope: prefs.sidebarScope === "verre" ? "verre" : "all",
     manualProjectOrder: Array.isArray(prefs.manualProjectOrder) ? prefs.manualProjectOrder.filter((key) => typeof key === "string") : [],
+    neonWriting: prefs.neonWriting === true,
     sidebarOrder: prefs.sidebarOrder === "quickChats" ? "quickChats" : "projects",
     sidebarGroupsOpen: prefs.sidebarGroupsOpen && typeof prefs.sidebarGroupsOpen === "object" ? prefs.sidebarGroupsOpen : {},
     sidebarWidth: clampSidebarWidth(typeof prefs.sidebarWidth === "number" ? prefs.sidebarWidth : SIDEBAR_DEFAULT),
@@ -643,6 +646,11 @@ export function setSidebarScope(sidebarScope: SidebarScope) {
 export function setManualProjectOrder(manualProjectOrder: string[]) {
   savePrefs({ manualProjectOrder });
   usePrefs.setState({ manualProjectOrder });
+}
+
+export function setNeonWriting(neonWriting: boolean) {
+  savePrefs({ neonWriting });
+  usePrefs.setState({ neonWriting });
 }
 
 export function setSidebarOrder(sidebarOrder: SidebarOrder) {

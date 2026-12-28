@@ -15,6 +15,7 @@ import { addAttachment, AttachmentError, IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_MESSA
 import { toast } from "~/state/toast";
 import { Menu, MenuItem, MenuItemHint, MenuPopup, MenuTrigger, Popover, PopoverPopup, PopoverTrigger, Tip } from "../ui/overlay";
 import { Spinner } from "../ui/primitives";
+import { useWriting } from "./neon";
 import { OptionPicker, composerControlClass } from "./OptionPicker";
 import { isDangerChoice, optionText } from "./optionChoices";
 import { RateLimitBadge, type UsageTone, rateLimitSource, usageChipClass, usageValueClass } from "./RateLimits";
@@ -214,6 +215,39 @@ export function Composer(props: ComposerProps) {
   const cancellable = useStore((s) => s.connection === "open" && isSending(s, props.draftKey) && !!shownOutgoing(s, props.draftKey));
   const [dragging, setDragging] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const neon = usePrefs(s => s.neonWriting);
+  useLayoutEffect(() => {
+    const area = textareaRef.current;
+    if (!neon || !area) return;
+    let version = Symbol();
+    let composing = false;
+    let start = area.selectionStart;
+    let end = area.selectionEnd;
+    const changed = () => {
+      if (start !== area.selectionStart || end !== area.selectionEnd) version = Symbol();
+      start = area.selectionStart;
+      end = area.selectionEnd;
+    };
+    const composition = (event: CompositionEvent) => { composing = event.type === "compositionstart"; };
+    const editor = {
+      area,
+      capture: () => {
+        changed();
+        return { key: props.draftKey, version, text: area.value, start, end };
+      },
+      blocked: () => composing || area.disabled || !area.isConnected,
+    };
+    area.addEventListener("selectionchange", changed);
+    area.addEventListener("compositionstart", composition);
+    area.addEventListener("compositionend", composition);
+    useWriting.setState({ editor });
+    return () => {
+      area.removeEventListener("selectionchange", changed);
+      area.removeEventListener("compositionstart", composition);
+      area.removeEventListener("compositionend", composition);
+      if (useWriting.getState().editor === editor) useWriting.setState({ editor: undefined, active: undefined });
+    };
+  }, [neon, props.draftKey, props.readOnly, draft]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const caretRef = useRef<{ draftKey: string; start: number; end: number } | null>(null);
 

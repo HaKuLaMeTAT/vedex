@@ -4,6 +4,8 @@ mod badge;
 mod core;
 mod files;
 mod fonts;
+#[cfg(windows)]
+mod neon;
 mod placement;
 #[cfg(target_os = "windows")]
 mod portable_notify;
@@ -99,6 +101,8 @@ pub fn run() -> Result<()> {
     }
     let app = builder
         .invoke_handler(tauri::generate_handler![
+            #[cfg(windows)]
+            neon::neon_bridge,
             files::save_download,
             files::desktop_recovery,
             list_font_families,
@@ -270,6 +274,10 @@ fn core_window(
     let (platform, chrome) = (std::env::consts::OS, "native");
 
     let embedded_core = handle.embedded_core.strong_count() > 0;
+    #[cfg(windows)]
+    if embedded_core {
+        app.manage(neon::Bridge::default());
+    }
     let window = builder
         .initialization_script(format!(
             r#"window.__VERRE_DESKTOP__ = {{ platform: "{platform}", chrome: "{chrome}", maximized: false, fullscreen: false, embeddedCore: {embedded_core} }};"#

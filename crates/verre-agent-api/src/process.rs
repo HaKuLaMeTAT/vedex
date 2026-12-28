@@ -29,6 +29,26 @@ mod platform;
 #[path = "process/windows.rs"]
 mod platform;
 
+/// Run a short local helper inside the same job containment, without wire logging.
+#[cfg(windows)]
+pub async fn private_output(spec: SpawnSpec, input: &[u8], limit: u64) -> io::Result<(ExitStatus, Vec<u8>)> {
+    use tokio::io::AsyncReadExt;
+    let mut child = platform::spawn(spec)?;
+    let mut output = Vec::new();
+    let mut errors = Vec::new();
+    let mut stdout = child.stdout.take(limit + 1);
+    let mut stderr = child.stderr.take(4097);
+    let write = async move {
+        child.stdin.write_all(input).await?;
+        child.stdin.flush().await
+    };
+    let (_, n, e, status) = tokio::try_join!(write, stdout.read_to_end(&mut output), stderr.read_to_end(&mut errors), child.wait)?;
+    if n as u64 > limit || e > 4096 {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Ok((status, output))
+}
+
 const GRACE_PERIOD: Duration = Duration::from_millis(300);
 
 #[derive(Debug, Clone)]

@@ -4,12 +4,13 @@
 
 **Vedex 是我基于 [Verre](https://github.com/EveningStudy/verre) 做的 Windows 个人魔改版。** 感谢 EveningStudy 和 Verre 的贡献者。我平时主要用 Codex 和 DeepSeek Harness（DSH），希望在同一个项目里方便地切换两者，也希望有个更轻量的 Codex Desktop 替代工具。
 
-当前版本 **0.8.6 R36**。Vedex 基于 [Verre v0.8.6](https://github.com/EveningStudy/verre/tree/v0.8.6)，并选用了 [v0.8.7](https://github.com/EveningStudy/verre/releases/tag/v0.8.7) 的部分修改。R36 是 Vedex 的修订号。
+当前版本 **0.8.6 R37**。Vedex 基于 [Verre v0.8.6](https://github.com/EveningStudy/verre/tree/v0.8.6)，并选用了 [v0.8.7](https://github.com/EveningStudy/verre/releases/tag/v0.8.7) 的部分修改。R37 是 Vedex 的修订号。
 
-使用 `Vedex-0.8.6-R36-portable-x64.zip` 升级时，先从托盘退出旧版，再解压到原目录，保留已有的可选宿主目录。启动后打开 **设置 → 关于**，确认版本为 **0.8.6 R36**。早期 R35 和 R36 构建曾误显示 R34。
+使用 `Vedex-0.8.6-R37-portable-x64.zip` 升级时，先从托盘退出旧版，再解压到原目录，保留已有的可选宿主目录。启动后打开 **设置 → 关于**，确认版本为 **0.8.6 R37**。早期 R35 和 R36 构建曾误显示 R34。
 
 ## 最近更新
 
+- **R37 · Neon 写作**　在本机 Windows 的 **设置 → 会话 → Neon 写作** 开启入口。选中文字或使用整篇草稿，点击左边栏底部的笔形按钮。确认完整提示后才将未脱敏内容交给个人 Gemini 账号。新稿可对照、复制或确认替换，不会自动发送聊天消息。需安装协议 4 的 Neon Bridge 并打开 Chrome 侧栏。自定义安装时，启动前将 `NEON_BRIDGE_HOME` 设为桥接程序所在目录。
 - **R36 · 窗口和模型选择**　重启后恢复窗口位置、大小和最大化状态。原显示器断开时，窗口会回到主屏。模型列表打开时定位到当前选项，长名称可换行并悬停查看全文。常用选项支持中文，模型名称保留原文。
 - **R36 · 工具输出**　运行中的工具反复返回完整结果时，Vedex 根据内容大小调整刷新频率。工具结束时立即显示最终结果，终端仍按增量输出。
 - **R35 · 消息和历史**　停止回复时，尚未发送的排队消息回到输入框。会话结束或代理拒收时，队列保留到下次发送。修复 ACP 停止后续发，以及 Codex 撤销和分叉后的历史显示。

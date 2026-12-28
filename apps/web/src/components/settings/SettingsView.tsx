@@ -86,6 +86,7 @@ import {
   resetKeybindings,
   setSendKey,
   setSidebarActivityDays,
+  setNeonWriting,
   setSidebarOrder,
   setTheme,
   setUsageDisplay,
@@ -760,6 +761,9 @@ function ThreadsSection() {
   const showLimits = usePrefs((s) => s.composerShowLimits);
   const usageDisplay = usePrefs((s) => s.usageDisplay);
   const showContext = usePrefs((s) => s.composerShowContext);
+  const neon = usePrefs(s => s.neonWriting);
+  const desktop = useDesktopChrome();
+  const local = desktop.platform === "windows" && desktop.embeddedCore;
   const sidebarOrder = usePrefs((s) => s.sidebarOrder);
   const hideDisabled = usePrefs((s) => s.hideDisabledAgentHistory);
   const bypassMemoryScope = usePrefs((s) => s.bypassMemoryScope);
@@ -790,6 +794,9 @@ function ThreadsSection() {
       </Group>
       <SubTitle>{t("settings.sidebarHistory")}</SubTitle>
       <Group>
+        <Row label={t("neon.title")} hint={t(local ? "neon.hint" : "neon.local")}>
+          <Switch checked={local && neon} disabled={!local} aria-label={t("neon.title")} onCheckedChange={setNeonWriting} />
+        </Row>
         <Row label={t("settings.sidebarOrder")}>
           <Segmented<SidebarOrder>
             value={sidebarOrder}

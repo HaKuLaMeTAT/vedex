@@ -45,6 +45,7 @@ import { actions, hasUnseenFailure, hiddenProjectKeys, isCatalogStub, needsThrea
 import { errorMessage, toast } from "~/state/toast";
 import { AgentIcon } from "../AgentIcon";
 import { Schedules, useSchedules } from "../Schedules";
+import { NeonButton } from "../chat/NeonWriting";
 import { UsageOverviewButton } from "../chat/RateLimits";
 import { DeleteThreadDialog } from "../DeleteThreadDialog";
 import { FolderBrowser } from "../FolderBrowser";
@@ -1493,6 +1494,7 @@ export function SidebarContent() {
                 <SettingsIcon className="size-4 shrink-0" />
               </button>
             </Tip>
+            <NeonButton />
             <UsageOverviewButton />
             <Schedules tasks={schedules.tasks} error={schedules.error} />
           </div>
