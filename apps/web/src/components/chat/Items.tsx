@@ -30,8 +30,10 @@ import { memo, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } fr
 import type { Item, ItemOf, ToolKind } from "~/api/types";
 import { htmlLangTag, type Translate, useLang, useT } from "~/i18n";
 import { clockTime, formatDuration, formatTokens } from "~/lib/format";
+import { canGrantMcp, mcpGrants } from "~/lib/mcpGrants";
 import { cn, copyText } from "~/lib/utils";
 import { actions, useStore } from "~/state/store";
+import { toast } from "~/state/toast";
 import { AgentIcon } from "../AgentIcon";
 import { Button } from "../ui/button";
 import { Tip } from "../ui/overlay";
@@ -556,7 +558,7 @@ function permissionLabel(option: { id: string; label: string }, t: Translate) {
   switch (option.id) {
     case "codex.mcp.once": return t("request.mcpOnce");
     case "codex.mcp.session": return t("request.mcpSession");
-    case "codex.mcp.cancel": return t("request.dismiss");
+    case "codex.mcp.cancel": return t("mcp.reject");
     default: return option.label;
   }
 }
@@ -569,13 +571,18 @@ function resolutionLabel(item: ItemOf<"request">, t: Translate) {
     const answers = Object.values(resolution.answers).flat().join(", ");
     return answers ? `${t("request.answered")}: ${answers}` : t("request.answered");
   }
+  if (item.mcp && resolution.optionId === "codex.mcp.server:" + item.mcp.token) return t("mcp.granted");
   const option = item.body.type === "permission" ? item.body.options.find((o) => o.id === resolution.optionId) : null;
   return t("request.chosen", { label: option ? permissionLabel(option, t) : resolution.optionId });
 }
 
 export const RequestItem = memo(function RequestItem({ item, threadId, popup }: { item: ItemOf<"request">; threadId: string; popup?: boolean }) {
+  const [confirm, setConfirm] = useState(false);
+  const [saving, setSaving] = useState(false);
   const questionTitle = useQuestionTitle(item, threadId);
   const t = useT();
+  const mcp = item.mcp;
+  const title = mcp ? t("mcp.title", { server: mcp.server, tool: mcp.tool }) : item.title;
   if (item.resolution) {
     const rejected =
       item.resolution.type === "cancelled" ||
@@ -587,7 +594,7 @@ export const RequestItem = memo(function RequestItem({ item, threadId, popup }: 
         icon={<ShieldQuestionIcon className="size-4" />}
         label={
           <span className="flex min-w-0 items-baseline gap-1.5">
-            <span className="min-w-0 truncate">{item.body.type === "questions" ? questionTitle : item.title}</span>
+            <span className="min-w-0 truncate">{item.body.type === "questions" ? questionTitle : title}</span>
             <span className={cn("shrink-0", rejected ? "text-destructive-foreground" : "text-foreground")}>{resolutionLabel(item, t)}</span>
           </span>
         }
@@ -599,6 +606,18 @@ export const RequestItem = memo(function RequestItem({ item, threadId, popup }: 
   if (body.type === "questions") {
     return <QuestionCard item={item} questions={body.questions} threadId={threadId} popup={popup} />;
   }
+  const broad = mcp && canGrantMcp() && threadId.startsWith("codex:");
+  async function grant(scope: "session" | "always") {
+    if (!mcp || saving) return;
+    setSaving(true);
+    try {
+      await mcpGrants(scope, { server: mcp.server, threadId }, mcp.token);
+    } catch {
+      toast.error(t("mcp.failed"));
+    } finally {
+      setSaving(false);
+    }
+  }
   const primary = body.options.findIndex((option) => option.kind === "allow_once");
   const select = (optionId: string) => void actions.respond(threadId, item.requestId, { type: "selected", optionId });
   return (
@@ -607,8 +626,11 @@ export const RequestItem = memo(function RequestItem({ item, threadId, popup }: 
         <ShieldQuestionIcon className="mt-0.5 size-4 shrink-0 text-warning-foreground" />
         <div className="min-w-0 flex-1">
           <div className="text-xs font-medium text-warning-foreground">{t("request.waiting")}</div>
-          <div className="mt-0.5 text-sm font-medium text-foreground">{item.title}</div>
-          {item.detail ? (
+          <div className="mt-0.5 wrap-anywhere text-sm font-medium text-foreground">{title}</div>
+          {mcp ? (
+            <p className="mt-1 text-xs text-muted-foreground">{t(broad ? "mcp.scope" : "mcp.single")}</p>
+          ) : null}
+          {item.detail && (!mcp || item.detail !== `Allow the ${mcp.server} MCP server to run tool "${mcp.tool}"?`) ? (
             <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg border bg-background/70 px-2.5 py-1.5 font-mono text-xs text-foreground/90">
               {item.detail}
             </pre>
@@ -618,7 +640,7 @@ export const RequestItem = memo(function RequestItem({ item, threadId, popup }: 
       <div
         className="group/options flex flex-wrap gap-2 px-3.5 pt-3 pb-3 ps-10"
         onKeyDown={(event) => {
-          if (event.defaultPrevented || event.repeat || event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (saving || confirm || event.defaultPrevented || event.repeat || event.nativeEvent.isComposing || event.keyCode === 229) return;
           if (event.metaKey || event.ctrlKey || event.altKey || !/^[1-9]$/.test(event.key)) return;
           const option = body.options[Number(event.key) - 1];
           if (!option) return;
@@ -627,20 +649,34 @@ export const RequestItem = memo(function RequestItem({ item, threadId, popup }: 
           select(option.id);
         }}
       >
-        {body.options.map((option, index) => (
-          <Button
-            key={option.id}
-            size="sm"
-            variant={index === primary ? "default" : "outline"}
-            aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}
-            onClick={() => select(option.id)}
-          >
-            {option.label}
-            {index < 9 ? (
-              <Kbd className="-me-1 hidden h-4 min-w-4 bg-current/12 px-1 text-[10px] text-current group-focus-within/options:sm:inline-flex">{index + 1}</Kbd>
-            ) : null}
-          </Button>
-        ))}
+        {confirm && broad ? <>
+          <p className="w-full wrap-anywhere text-sm">{t("mcp.warning", { server: mcp.server })}</p>
+          <Button size="sm" variant="outline" disabled={saving} onClick={() => setConfirm(false)}>{t("mcp.back")}</Button>
+          <Button size="sm" disabled={saving} onClick={() => void grant("always")}>{t("mcp.confirm")}</Button>
+        </> : <>
+          {body.options.map((option, index) => (
+            <Button
+              key={option.id}
+              size="sm"
+              variant={index === primary ? "default" : "outline"}
+              aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}
+              disabled={saving}
+              onClick={() => select(option.id)}
+            >
+              {permissionLabel(option, t)}
+              {index < 9 ? (
+                <Kbd aria-hidden="true" className={cn(
+                  "-me-1 hidden h-4 min-w-4 bg-current/12 px-1 text-[10px] text-current",
+                  mcp ? "sm:inline-flex" : "group-focus-within/options:sm:inline-flex",
+                )}>{index + 1}</Kbd>
+              ) : null}
+            </Button>
+          ))}
+          {broad && <>
+            <Button size="sm" variant="outline" disabled={saving} onClick={() => void grant("session")}>{t("mcp.session")}</Button>
+            <Button size="sm" variant="outline" disabled={saving} onClick={() => setConfirm(true)}>{t("mcp.always")}</Button>
+          </>}
+        </>}
       </div>
     </div>
   );

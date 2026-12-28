@@ -421,6 +421,7 @@ impl FakeSession {
         self.item(
             &self.turn_item("permission"),
             ItemKind::Request(InteractionRequest {
+                mcp: None,
                 request_id: "permission".into(),
                 call_id: None,
                 title: "Confirm?".into(),

@@ -19,6 +19,8 @@ use crate::{
     service::CachedOptions, Core,
 };
 
+mod mcp;
+
 const DORMANT_THREADS: usize = 16;
 const RETAINED_EVENTS: usize = 256;
 const RETAINED_SENDS: usize = 256;
@@ -85,6 +87,7 @@ struct Timeline {
     last_access: Instant,
     raw_saved_at: Option<Instant>,
     status: ThreadStatus,
+    mcp_grants: BTreeSet<String>,
     /// Requests the agent waits on.
     pending: HashMap<String, usize>,
     /// Open questions the agent does not wait on. They outlive their turn and session.
@@ -1254,6 +1257,11 @@ impl Thread {
                     }
                     continue;
                 }
+                if let SessionEvent::Item(ItemDraft { kind: ItemKind::Request(request), .. }) = &event {
+                    if request.mcp.is_some() && thread.apply_mcp_grant(generation, request).await {
+                        continue;
+                    }
+                }
                 if thread.core.upgrade().is_none() || !thread.handle(generation, event) {
                     return;
                 }
@@ -1388,6 +1396,7 @@ impl Thread {
                 closed_session = state.session.take();
                 state.summary.live = false;
                 state.generation += 1;
+                state.mcp_grants.clear();
                 state.queue_held = true;
                 state.cancel_pending(&core, |_| true);
                 if error.is_some() && was_active && !shutting_down {
@@ -1576,6 +1585,7 @@ impl Thread {
             let previous = state.session.replace(session.clone());
             if let Some(previous) = &previous {
                 state.generation += 1;
+                state.mcp_grants.clear();
                 self.persist_log(&core, &summary.id, previous);
             }
             state.unapplied_choices = stale;
@@ -2492,6 +2502,7 @@ impl Thread {
             };
             state.send_held_tools(&core);
             state.generation += 1;
+            state.mcp_grants.clear();
             state.queue_held = true;
             state.cancel_pending(&core, |_| true);
             state.summary.live = false;
@@ -2651,6 +2662,7 @@ impl Timeline {
             last_activity: Instant::now(),
             last_access: Instant::now(),
             raw_saved_at: None,
+            mcp_grants: BTreeSet::new(),
             pending: HashMap::new(),
             questions: HashMap::new(),
             sent_answers: Vec::new(),
@@ -4559,6 +4571,63 @@ mod tests {
         (Arc::new(Thread::new(core, state)), generation)
     }
 
+    #[tokio::test]
+    async fn mcp_grants_bind_to_pending_codex_requests_and_stop_on_revoke() {
+        let (_root, core) = test_core();
+        let (thread, generation) = attached(&core);
+        let mut request = InteractionRequest {
+            mcp: Some(McpApproval {
+                server: "work-record".into(),
+                tool: "list".into(),
+                token: "current".into(),
+            }),
+            request_id: "approval".into(),
+            call_id: None,
+            title: "MCP server request".into(),
+            detail: None,
+            body: RequestBody::Permission {
+                options: vec![PermissionOption {
+                    id: "codex.mcp.once".into(),
+                    label: "Allow once".into(),
+                    kind: PermissionOptionKind::AllowOnce,
+                }],
+            },
+            blocking: true,
+            resolution: None,
+        };
+        let id = {
+            let mut state = thread.state.lock().unwrap();
+            state.summary = new_summary("codex", "c1", "c1".into(), None);
+            state.item(ItemDraft {
+                id: "test".into(),
+                ts: None,
+                turn_id: None,
+                kind: ItemKind::Request(request.clone()),
+            });
+            state.summary.id.clone()
+        };
+        core.sessions.insert(thread.clone());
+        let grant = |op, token| core.mcp_grants(op, Some(&id), Some("work-record"), Some(token));
+        assert!(grant("session", "current").await.is_err());
+        core.enable_mcp_grants();
+        assert!(grant("always", "expired").await.is_err());
+        assert!(!thread.apply_mcp_grant(generation, &request).await);
+        grant("session", "current").await.unwrap();
+        let mcp = request.mcp.as_mut().unwrap();
+        mcp.tool = "add".into();
+        assert!(thread.apply_mcp_grant(generation, &request).await);
+        assert!(!thread.apply_mcp_grant(generation + 1, &request).await);
+        request.mcp.as_mut().unwrap().server = "work-record-2".into();
+        assert!(!thread.apply_mcp_grant(generation, &request).await);
+        request.mcp.as_mut().unwrap().server = "work-record".into();
+        grant("revoke", "").await.unwrap();
+        assert!(!thread.apply_mcp_grant(generation, &request).await);
+        grant("always", "current").await.unwrap();
+        assert!(thread.apply_mcp_grant(generation, &request).await);
+        core.mcp_grants("revoke", None, Some("work-record"), None).await.unwrap();
+        assert!(!thread.apply_mcp_grant(generation, &request).await);
+    }
+
     #[test]
     fn terminal_deltas_extend_only_the_matching_live_output() {
         let mut state = Timeline::new(new_summary("codex", "test", "test".into(), None));
@@ -4790,6 +4859,7 @@ mod tests {
                     ts: None,
                     turn_id: Some("t1".into()),
                     kind: ItemKind::Request(InteractionRequest {
+                        mcp: None,
                         request_id: (*id).into(),
                         call_id: None,
                         title: "Question".into(),

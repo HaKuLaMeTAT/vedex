@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs::{self, File, OpenOptions},
     io::{self, BufRead, BufReader, BufWriter, Write},
     path::{Path, PathBuf},
@@ -56,6 +56,8 @@ pub(crate) struct State {
     pub locations: Locations,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window: Option<WindowPlacement>,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub codex_mcp_grants: BTreeSet<String>,
 }
 
 /// Where the desktop window was last. The position is in the desktop shell's own units, the size

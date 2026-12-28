@@ -103,6 +103,7 @@ import { useHeaderChromeClass, useWindowDragProps } from "../WindowChrome";
 import { ThemeGallery } from "./ThemeStudio";
 import { FontPicker } from "./FontPicker";
 import { useNow } from "../hooks";
+import { canGrantMcp, mcpGrants, type McpGrant } from "~/lib/mcpGrants";
 import { Button } from "../ui/button";
 import {
   Menu,
@@ -756,6 +757,42 @@ function ArchivedThreads() {
   );
 }
 
+function McpGrants() {
+  const t = useT();
+  const [grants, setGrants] = useState<McpGrant[]>();
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const refresh = useCallback(async (remove?: McpGrant) => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      if (remove) await mcpGrants("revoke", remove);
+      setGrants(await mcpGrants("list"));
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
+  return <>
+    <SubTitle>{t("mcp.manage")}</SubTitle>
+    <Group>
+      <Row label={t("mcp.policy")} hint={t("mcp.hint")}>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => void refresh()}>{t("mcp.refresh")}</Button>
+      </Row>
+      {failed && <Row label={t("mcp.failed")} />}
+      {!failed && grants?.length === 0 && <Row label={t("mcp.empty")} />}
+      {grants?.map(g => (
+        <Row key={JSON.stringify([g.server, g.threadId])} label={<span className="wrap-anywhere">{g.server}</span>}
+          hint={g.threadId ? t("mcp.thread", { title: g.title || g.threadId }) : t("mcp.all")}>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => void refresh(g)}>{t("mcp.revoke")}</Button>
+        </Row>
+      ))}
+    </Group>
+  </>;
+}
+
 function ThreadsSection() {
   const t = useT();
   const showLimits = usePrefs((s) => s.composerShowLimits);
@@ -832,6 +869,7 @@ function ThreadsSection() {
           />
         </Row>
       </Group>
+      {canGrantMcp() && <McpGrants />}
     </section>
   );
 }

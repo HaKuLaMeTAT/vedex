@@ -62,6 +62,20 @@ fn require_local_window(window: &WebviewWindow) -> std::result::Result<(), Strin
 }
 
 #[tauri::command]
+async fn mcp_grants(
+    window: WebviewWindow,
+    op: String,
+    thread_id: Option<String>,
+    server: Option<String>,
+    token: Option<String>,
+) -> std::result::Result<serde_json::Value, String> {
+    require_local_window(&window)?;
+    let core = window.state::<std::sync::Weak<Core>>().upgrade().ok_or("Core unavailable")?;
+    core.mcp_grants(&op, thread_id.as_deref(), server.as_deref(), token.as_deref())
+        .await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 async fn list_font_families(window: WebviewWindow) -> std::result::Result<Vec<String>, String> {
     require_local_window(&window)?;
     tauri::async_runtime::spawn_blocking(fonts::family_names)
@@ -103,6 +117,7 @@ pub fn run() -> Result<()> {
         .invoke_handler(tauri::generate_handler![
             #[cfg(windows)]
             neon::neon_bridge,
+            mcp_grants,
             files::save_download,
             files::desktop_recovery,
             list_font_families,
@@ -274,6 +289,9 @@ fn core_window(
     let (platform, chrome) = (std::env::consts::OS, "native");
 
     let embedded_core = handle.embedded_core.strong_count() > 0;
+    if let Some(core) = handle.embedded_core.upgrade() {
+        core.enable_mcp_grants();
+    }
     #[cfg(windows)]
     if embedded_core {
         app.manage(neon::Bridge::default());

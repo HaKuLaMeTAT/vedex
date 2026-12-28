@@ -134,6 +134,7 @@ impl Interaction {
         Ok((
             kind,
             InteractionRequest {
+                mcp: None,
                 request_id,
                 call_id,
                 title,

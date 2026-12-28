@@ -40,6 +40,7 @@ pub(crate) fn key(id: &Id) -> String {
 
 impl Pending {
     pub(crate) fn new(id: Id, method: &str, params: &Value) -> Option<Self> {
+        let mut mcp = None;
         let mut detail = string(params, "reason");
         let (title, body, response) = match method {
             "item/commandExecution/requestApproval" => {
@@ -182,13 +183,18 @@ impl Pending {
                         let questions = form_questions(schema)?;
                         let meta = &params["_meta"];
                         let persist = &meta["persist"];
-                        // Let Codex scope the grant to this tool and session. Never infer it from the prompt.
+                        // Only an explicit Codex tool approval can offer a broader Vedex grant.
                         if questions.is_empty()
                             && meta["codex_approval_kind"] == "mcp_tool_call"
                             && params["serverName"].as_str().is_some_and(|s| !s.trim().is_empty())
                             && meta["tool_name"].as_str().is_some_and(|s| !s.trim().is_empty())
                             && (persist == "session" || array(persist).iter().any(|v| v == "session"))
                         {
+                            mcp = Some(verre_proto::McpApproval {
+                                server: params["serverName"].as_str()?.into(),
+                                tool: meta["tool_name"].as_str()?.into(),
+                                token: crate::session::nonce().ok()?,
+                            });
                             selections(
                                 [
                                     (
@@ -237,6 +243,7 @@ impl Pending {
                 ts: params["startedAtMs"].as_i64(),
                 turn_id,
                 kind: ItemKind::Request(InteractionRequest {
+                    mcp,
                     request_id,
                     call_id: string(params, "itemId"),
                     title: title.into(),
@@ -254,6 +261,15 @@ impl Pending {
     pub(crate) fn payload(&self, resolution: &RequestResolution) -> Result<Value> {
         match (&self.response, resolution) {
             (Response::Select { choices, .. }, RequestResolution::Selected { option_id }) => {
+                // A recycled RPC id must never authorize a different pending tool.
+                if let Some(token) = option_id.strip_prefix("codex.mcp.server:") {
+                    if let ItemKind::Request(request) = &self.item.kind {
+                        if request.mcp.as_ref().is_some_and(|mcp| mcp.token == token) {
+                            return Ok(elicitation("accept", Value::Null));
+                        }
+                    }
+                    return Err(bad_request("MCP approval expired"));
+                }
                 choices
                     .get(option_id)
                     .cloned()
@@ -349,6 +365,7 @@ pub(crate) fn async_questions(message: &Value, turn: Option<&str>) -> Option<Ite
         ts: None,
         turn_id: turn.map(str::to_owned),
         kind: ItemKind::Request(InteractionRequest {
+            mcp: None,
             request_id: id,
             call_id: None,
             title: "Codex has a question".into(),
@@ -596,10 +613,17 @@ mod tests {
         assert_eq!(pending.payload(&select("codex.mcp.once")).unwrap(), elicitation("accept", Value::Null));
         assert_eq!(pending.payload(&select("codex.mcp.cancel")).unwrap(), elicitation("cancel", Value::Null));
         assert!(pending.payload(&select("always")).is_err());
+        let ItemKind::Request(item) = &pending.item.kind else { panic!() };
+        let mcp = item.mcp.as_ref().unwrap();
+        assert_eq!((&mcp.server[..], &mcp.tool[..]), ("example", "edit"));
+        let grant = select(&format!("codex.mcp.server:{}", mcp.token));
+        assert_eq!(pending.payload(&grant).unwrap(), elicitation("accept", Value::Null));
+        assert!(request(&params).payload(&grant).is_err());
         for key in ["codex_approval_kind", "tool_name", "persist"] {
             let mut other = params.clone();
             other["_meta"][key] = Value::Null;
             assert!(request(&other).payload(&session).is_err());
+            assert!(request(&other).payload(&grant).is_err());
         }
         params["_meta"]["persist"] = json!(["always"]);
         assert!(request(&params).payload(&session).is_err());

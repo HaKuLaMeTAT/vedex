@@ -596,11 +596,23 @@ pub enum RequestResolution {
     Cancelled,
 }
 
+/// Structured identity for a Codex tool approval, never inferred from human-readable text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct McpApproval {
+    pub server: String,
+    pub tool: String,
+    pub token: String,
+}
+
 /// Something the agent asks of the user. Stays in the timeline after it is resolved.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct InteractionRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub mcp: Option<McpApproval>,
     pub request_id: String,
     /// The tool call this request is about, when there is one.
     pub call_id: Option<String>,

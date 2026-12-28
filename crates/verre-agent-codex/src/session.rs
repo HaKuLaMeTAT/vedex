@@ -1129,7 +1129,7 @@ fn check_open(state: &State) -> Result<()> {
     }
 }
 
-fn nonce() -> Result<String> {
+pub(super) fn nonce() -> Result<String> {
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes)
         .map_err(|error| AgentError::new(ErrorCode::Internal, error.to_string()))?;

@@ -44,6 +44,7 @@ pub struct Core {
     /// Why the index on disk could not open, so the one in use lives in memory.
     index_error: Option<String>,
     pub(crate) sessions: Sessions,
+    pub(crate) mcp_grants: std::sync::OnceLock<tokio::sync::Mutex<()>>,
     /// Exclusive only for operations spanning multiple threads (deletion and catalog sweeps).
     pub(crate) history_edits: tokio::sync::RwLock<()>,
     history_slots: std::sync::Mutex<HashMap<String, std::sync::Weak<Mutex<u64>>>>,
@@ -116,6 +117,7 @@ impl Core {
             store: Arc::new(store),
             index_error,
             sessions: Sessions::default(),
+            mcp_grants: Default::default(),
             history_edits: tokio::sync::RwLock::default(),
             history_slots: Default::default(),
             session_change_gen: AtomicU64::new(0),
