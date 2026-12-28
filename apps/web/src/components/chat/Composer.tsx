@@ -15,7 +15,8 @@ import { addAttachment, AttachmentError, IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_MESSA
 import { toast } from "~/state/toast";
 import { Menu, MenuItem, MenuItemHint, MenuPopup, MenuTrigger, Popover, PopoverPopup, PopoverTrigger, Tip } from "../ui/overlay";
 import { Spinner } from "../ui/primitives";
-import { OptionPicker, composerControlClass, isDangerChoice } from "./OptionPicker";
+import { OptionPicker, composerControlClass } from "./OptionPicker";
+import { isDangerChoice, optionText } from "./optionChoices";
 import { RateLimitBadge, type UsageTone, rateLimitSource, usageChipClass, usageValueClass } from "./RateLimits";
 import { useComposerFit } from "./composerFit";
 import { unlistedCommand } from "./slashCommand";
@@ -909,16 +910,19 @@ export function Composer(props: ComposerProps) {
                   </Tip>
                   <PopoverPopup side="top" align="start" className="w-80 p-1.5">
                     {overflow.map((option) => (
-                      <div key={option.id} className="flex min-w-0 items-center justify-between gap-3 rounded-md ps-2">
-                        <span className="min-w-0 truncate text-sm text-muted-foreground" title={option.name}>
-                          {option.name}
+                      <div key={option.id} className="flex min-w-0 flex-wrap items-center gap-x-3 rounded-md ps-2">
+                        <span className="min-w-0 wrap-anywhere text-sm text-muted-foreground">
+                          {optionText(t, option.name)}
                         </span>
-                        <OptionPicker
-                          option={option}
-                          defaultValue={props.defaultOptions?.[option.id]}
-                          disabled={props.readOnly}
-                          onChange={(value) => props.onOptionChange(option.id, value)}
-                        />
+                        <div className="ms-auto flex min-w-0 max-w-full">
+                          <OptionPicker
+                            option={option}
+                            defaultValue={props.defaultOptions?.[option.id]}
+                            disabled={props.readOnly}
+                            onChange={(value) => props.onOptionChange(option.id, value)}
+                            fullWidth
+                          />
+                        </div>
                       </div>
                     ))}
                   </PopoverPopup>

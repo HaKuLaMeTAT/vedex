@@ -27,6 +27,11 @@ const SIDE_ANSWER_BYTES: usize = 256 * 1024;
 /// Soft uncompressed JSON byte cap for one page of timeline items (`threads.open` / `threads.items`).
 /// At least one item is always returned so pagination always makes progress even on oversized items.
 const PAGE_BYTE_BUDGET: usize = 512 * 1024;
+/// A running tool call is sent whole each time its output grows, so updates wait this long after
+/// the last one, and longer the larger the call is: about 1 MiB per second at most.
+const TOOL_UPDATE_INTERVAL: Duration = Duration::from_millis(200);
+const TOOL_UPDATE_BYTES_PER_MS: usize = 1024;
+const TOOL_UPDATE_SIZE_CAP: usize = 2 * 1024 * 1024;
 const IDLE_OPTIONS_RETRY: Duration = Duration::from_secs(60);
 const IDLE_OPTIONS_RETRY_MAX: Duration = Duration::from_secs(30 * 60);
 
@@ -136,6 +141,14 @@ struct Timeline {
     side_answers: Vec<SideAnswer>,
     /// A live session added items since the timeline was last built from stored history.
     session_items: bool,
+    /// Running tool calls that were sent as updates, by item ID.
+    tool_updates: HashMap<String, ToolUpdates>,
+}
+
+struct ToolUpdates {
+    next: tokio::time::Instant,
+    /// `items` holds a newer state than the clients were sent.
+    held: bool,
 }
 
 impl Sessions {
@@ -1174,9 +1187,30 @@ impl Thread {
             let mut pending = None;
             let mut last_text = None;
             loop {
-                let mut event = match pending.take() {
-                    Some(event) => event,
-                    None => match events.recv().await {
+                // Check the deadline even when the channel stays busy with other items.
+                let due = {
+                    let Some(thread) = thread.upgrade() else { return };
+                    let mut state = thread.state.lock().unwrap();
+                    if state.generation != generation {
+                        return;
+                    }
+                    let due = state.held_until();
+                    if due.is_some_and(|at| at <= tokio::time::Instant::now()) {
+                        let Some(core) = thread.core.upgrade() else { return };
+                        state.send_due_tools(&core);
+                        state.held_until()
+                    } else {
+                        due
+                    }
+                };
+                let mut event = match (pending.take(), due) {
+                    (None, Some(at)) => match tokio::time::timeout_at(at, events.recv()).await {
+                        Ok(Some(event)) => event,
+                        Ok(None) => break,
+                        Err(_) => continue,
+                    },
+                    (Some(event), _) => event,
+                    (None, None) => match events.recv().await {
                         Some(event) => event,
                         None => break,
                     },
@@ -1350,6 +1384,7 @@ impl Thread {
                 let was_active =
                     state.active() || !state.pending.is_empty() || !state.queue.is_empty();
                 let shutting_down = core.is_shutting_down();
+                state.send_held_tools(&core);
                 closed_session = state.session.take();
                 state.summary.live = false;
                 state.generation += 1;
@@ -1369,7 +1404,7 @@ impl Thread {
                 }
             }
         };
-        if let Some(event) = event {
+        if let Some(event) = event.and_then(|event| state.pace(event)) {
             state.emit(&core, event);
         }
         if state.usage != usage_before {
@@ -2455,6 +2490,7 @@ impl Thread {
             let Some(session) = state.session.take() else {
                 return Ok(());
             };
+            state.send_held_tools(&core);
             state.generation += 1;
             state.queue_held = true;
             state.cancel_pending(&core, |_| true);
@@ -2647,6 +2683,7 @@ impl Timeline {
             side_questions: 0,
             side_answers: Vec::new(),
             session_items: false,
+            tool_updates: HashMap::new(),
         }
     }
 
@@ -2772,6 +2809,7 @@ impl Timeline {
     fn clear_items(&mut self) {
         self.items.clear();
         self.by_id.clear();
+        self.tool_updates.clear();
         self.pending.clear();
         self.questions.clear();
         self.native_children.clear();
@@ -3379,6 +3417,73 @@ impl Timeline {
         self.update_status();
     }
 
+    /// Holds back an update of a running tool call that follows the last one too closely. The
+    /// first update and every change of status go out at once.
+    fn pace(&mut self, event: ThreadEvent) -> Option<ThreadEvent> {
+        let ThreadEvent::ItemUpdated { item } = &event else {
+            return Some(event);
+        };
+        let ItemKind::ToolCall(tool) = &item.kind else {
+            return Some(event);
+        };
+        if tool.status != ToolStatus::InProgress {
+            self.tool_updates.remove(&item.id);
+            return Some(event);
+        }
+        let now = tokio::time::Instant::now();
+        if let Some(updates) = self.tool_updates.get_mut(&item.id) {
+            if now < updates.next {
+                updates.held = true;
+                return None;
+            }
+        }
+        self.tool_updates.insert(
+            item.id.clone(),
+            ToolUpdates {
+                next: now + tool_update_interval(item),
+                held: false,
+            },
+        );
+        Some(event)
+    }
+
+    /// When the next held update is due.
+    fn held_until(&self) -> Option<tokio::time::Instant> {
+        self.tool_updates
+            .values()
+            .filter(|updates| updates.held)
+            .map(|updates| updates.next)
+            .min()
+    }
+
+    fn send_due_tools(&mut self, core: &Core) {
+        let now = tokio::time::Instant::now();
+        self.send_tools(core, |updates| updates.next <= now);
+    }
+
+    /// Sends what a session that is ending leaves held.
+    fn send_held_tools(&mut self, core: &Core) {
+        self.send_tools(core, |_| true);
+        self.tool_updates.clear();
+    }
+
+    fn send_tools(&mut self, core: &Core, due: impl Fn(&ToolUpdates) -> bool) {
+        let now = tokio::time::Instant::now();
+        let mut items = Vec::new();
+        for (id, updates) in &mut self.tool_updates {
+            if updates.held && due(updates) {
+                let item = self.items[self.by_id[id]].clone();
+                updates.next = now + tool_update_interval(&item);
+                updates.held = false;
+                items.push(item);
+            }
+        }
+        items.sort_unstable_by_key(|item| item.ordinal);
+        for item in items {
+            self.emit(core, ThreadEvent::ItemUpdated { item });
+        }
+    }
+
     fn emit(&mut self, core: &Core, event: ThreadEvent) {
         self.seq += 1;
         let event = Arc::new(ServerEvent::Thread {
@@ -3601,6 +3706,11 @@ fn page_item_bytes(item: &Item, collapsed: bool) -> usize {
         }
         _ => bytes,
     }
+}
+
+fn tool_update_interval(item: &Item) -> Duration {
+    let bytes = estimated_item_bytes(item, TOOL_UPDATE_SIZE_CAP);
+    TOOL_UPDATE_INTERVAL + Duration::from_millis((bytes / TOOL_UPDATE_BYTES_PER_MS) as u64)
 }
 
 fn estimated_item_bytes(item: &Item, cap: usize) -> usize {
@@ -4846,6 +4956,113 @@ mod tests {
             .unwrap();
         assert_eq!(session.sent.lock().unwrap().len(), 1);
         assert_eq!(status(&thread), ThreadStatus::Running);
+    }
+
+    fn command(id: &str, status: ToolStatus, output: &str) -> SessionEvent {
+        SessionEvent::Item(ItemDraft {
+            id: id.into(),
+            ts: None,
+            turn_id: Some("t1".into()),
+            kind: ItemKind::ToolCall(ToolCall {
+                call_id: id.into(),
+                name: None,
+                kind: ToolKind::Execute,
+                title: "build".into(),
+                status,
+                input: None,
+                output: None,
+                content: vec![ToolContent::Terminal {
+                    command: None,
+                    cwd: None,
+                    output: output.into(),
+                    exit_code: None,
+                }],
+                locations: Vec::new(),
+                child_thread_ids: Vec::new(),
+            }),
+        })
+    }
+
+    /// The status and output length of each update sent for a command, in order.
+    fn command_updates(thread: &Thread, id: &str) -> Vec<(ToolStatus, usize)> {
+        let state = thread.state.lock().unwrap();
+        state
+            .events
+            .iter()
+            .filter_map(|event| match &**event {
+                ServerEvent::Thread {
+                    event: ThreadEvent::ItemUpdated { item },
+                    ..
+                } if item.id == id => match &item.kind {
+                    ItemKind::ToolCall(tool) => match &tool.content[0] {
+                        ToolContent::Terminal { output, .. } => Some((tool.status, output.len())),
+                        _ => None,
+                    },
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn growing_command_output_is_not_resent_for_every_piece() {
+        const LINES: usize = 2000;
+        let (_root, _core, thread, _) = asking(&[]);
+        let (sink, events) = mpsc::unbounded_channel();
+        thread.listen(0, events);
+        let mut output = String::new();
+        sink.send(command("c", ToolStatus::InProgress, &output))
+            .unwrap();
+        for _ in 0..LINES {
+            output.push_str(&"x".repeat(80));
+            sink.send(command("c", ToolStatus::InProgress, &output))
+                .unwrap();
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let sent = command_updates(&thread, "c");
+        assert!(sent.len() > 20, "the output still moves: {}", sent.len());
+        assert!(sent.len() < 60, "sent {} times", sent.len());
+        let bytes: usize = sent.iter().map(|(_, bytes)| bytes).sum();
+        assert!(bytes < 25 * output.len(), "sent {bytes} bytes");
+
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(
+            command_updates(&thread, "c").last(),
+            Some(&(ToolStatus::InProgress, output.len())),
+            "a pause shows everything printed so far"
+        );
+        let settled = command_updates(&thread, "c").len();
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        assert_eq!(command_updates(&thread, "c").len(), settled);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_command_that_ends_is_shown_at_once() {
+        let (_root, _core, thread, _) = asking(&[]);
+        thread.handle(0, command("c", ToolStatus::InProgress, ""));
+        thread.handle(0, command("c", ToolStatus::InProgress, "a"));
+        thread.handle(0, command("c", ToolStatus::InProgress, "ab"));
+        assert!(thread.state.lock().unwrap().held_until().is_some());
+        thread.handle(0, command("c", ToolStatus::Completed, "abc"));
+        assert_eq!(
+            command_updates(&thread, "c"),
+            [(ToolStatus::InProgress, 1), (ToolStatus::Completed, 3)]
+        );
+        assert!(thread.state.lock().unwrap().held_until().is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_session_that_closes_leaves_no_output_held() {
+        let (_root, _core, thread, _) = asking(&[]);
+        for output in ["", "a", "ab"] {
+            thread.handle(0, command("c", ToolStatus::InProgress, output));
+        }
+        thread.handle(0, SessionEvent::Closed { error: None });
+        assert_eq!(
+            command_updates(&thread, "c"),
+            [(ToolStatus::InProgress, 1), (ToolStatus::InProgress, 2)]
+        );
     }
 
     #[tokio::test]

@@ -1,6 +1,7 @@
 """Create a portable desktop ZIP and independently installable Windows host ZIPs."""
 
 import argparse
+import json
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -26,8 +27,12 @@ def main():
     parser.add_argument("stage", type=Path, help="Clean folder with the EXE and LICENSE")
     parser.add_argument("output", type=Path)
     parser.add_argument("--hosts", type=Path, help="Prebuilt host folders, if available")
-    parser.add_argument("--release", default="0.7.10-R24")
+    parser.add_argument("--release")
     args = parser.parse_args()
+    if not args.release:
+        manifest = Path(__file__).resolve().parents[1] / "apps/web/package.json"
+        web = json.loads(manifest.read_text(encoding="utf-8"))
+        args.release = f"{web['version']}-{web['vedexRevision']}"
     prefix = f"Vedex-{args.release}"
     files = ["Vedex.exe", "LICENSE"]
     if (args.stage / "verification.md").is_file():

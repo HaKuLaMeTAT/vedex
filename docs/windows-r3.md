@@ -1,4 +1,6 @@
-# Build Vedex R24 on Windows x64
+# Build Vedex on Windows x64
+
+Before building a new revision, set `vedexRevision` in [apps/web/package.json](../apps/web/package.json) and update both READMEs. The About page and default ZIP name use this revision. Check the package version against the workspace version in Cargo.toml. After packaging, run the extracted EXE and compare Settings → About with the ZIP name.
 
 Run these commands in PowerShell from the repository root. Use the GNU Rust toolchain (tested with Rust 1.100.1), MinGW-w64 gcc and ar, Python 3, Node 24 and pnpm. The web build must finish before Cargo embeds its assets.
 

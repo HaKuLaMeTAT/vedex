@@ -18,6 +18,7 @@ import {
   SunIcon,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useId, useState } from "react";
+import { vedexRevision } from "../../../package.json";
 import { client } from "~/api/client";
 import { type DesktopHost, hasHost, toggleHost } from "./browserHost";
 import type {
@@ -1510,7 +1511,7 @@ function AboutSection() {
       <SectionTitle title={t("settings.about")} />
       <Group>
         <Row label={t("settings.version")}>
-          <span className="font-mono text-xs text-muted-foreground">{app?.version} R34</span>
+          <span className="font-mono text-xs text-muted-foreground">{app?.version} {vedexRevision}</span>
         </Row>
         <Row label={t("settings.host")}>
           <span className="font-mono text-xs text-muted-foreground">

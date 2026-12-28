@@ -4,6 +4,7 @@ mod badge;
 mod core;
 mod files;
 mod fonts;
+mod placement;
 #[cfg(target_os = "windows")]
 mod portable_notify;
 
@@ -243,7 +244,7 @@ fn core_window(
         .map(|theme| theme.borrow_and_update().clone())
         .unwrap_or_default();
     let builder = window_builder(app, WebviewUrl::External(url), tag)
-        .visible(!autostart::launched_at_login())
+        .visible(false)
         .theme(native_theme(initial_theme.theme.as_deref()));
     let builder = if let Some(background) = window_background(&initial_theme) {
         builder.background_color(background)
@@ -294,9 +295,15 @@ fn core_window(
             }
         })
         .build()?;
+    placement::restore(&window, &handle.embedded_core);
+    placement::remember(&window, handle.embedded_core.clone());
     watch_window_close(&window, handle.embedded_core.clone());
     #[cfg(any(target_os = "windows", target_os = "macos"))]
     watch_window_state(&window);
+    if !autostart::launched_at_login() {
+        window.show()?;
+        let _ = window.set_focus();
+    }
     #[cfg(target_os = "windows")]
     if autostart::launched_at_login() {
         set_webview_visibility(&window, true);
@@ -433,7 +440,7 @@ fn window_builder<'app>(
 ) -> WebviewWindowBuilder<'app, Wry, AppHandle> {
     let builder = WebviewWindowBuilder::new(app, MAIN_WINDOW, url)
         .title(instance_title("Vedex", tag))
-        .inner_size(1280.0, 820.0)
+        .inner_size(placement::DEFAULT_SIZE.0, placement::DEFAULT_SIZE.1)
         .min_inner_size(900.0, 600.0)
         .center();
     #[cfg(target_os = "macos")]

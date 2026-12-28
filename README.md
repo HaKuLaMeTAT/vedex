@@ -4,20 +4,26 @@
 
 **Vedex is my personal Windows fork of [Verre](https://github.com/EveningStudy/verre).** I built it as a lightweight alternative to Codex Desktop so I could switch between Codex and DeepSeek Harness (DSH) in the same project. Thanks to EveningStudy and the Verre contributors for the original app.
 
-**0.8.1 R31** is my revision of [Verre v0.8.1](https://github.com/EveningStudy/verre/tree/v0.8.1). I select upstream changes for this Windows fork.
+**0.8.6 R36** is based on [Verre v0.8.6](https://github.com/EveningStudy/verre/tree/v0.8.6) with selected changes from [v0.8.7](https://github.com/EveningStudy/verre/releases/tag/v0.8.7). R36 is the Vedex revision.
+
+To upgrade, quit Vedex from the tray, extract `Vedex-0.8.6-R36-portable-x64.zip` into the existing folder and keep the optional host folders. Open **Settings → About** and confirm **0.8.6 R36**. Early R35 and R36 builds incorrectly displayed R34.
 
 ## Recent changes
 
-- **R31 · Long conversations.** Vedex streams command output incrementally, keeps the editor steady while answers arrive and shares one recovery request when several message fragments go missing. Every turn remains reachable from the navigation rail.
-- **R30 · Drafts and questions.** This revision adopts upstream image draft recovery, model list refresh and unread controls. Vedex keeps its question dialog and restores unfinished answers when you switch conversations. The context meter shows current usage, while cache hits cover the whole conversation.
+- **R36 · Windows and model selection.** Vedex restores the window position, size and maximized state. If the old display is gone, the window returns to the primary screen. Option lists open at the current choice. Long names wrap and show in full on hover. Common settings have Chinese labels, while model names stay as supplied.
+- **R36 · Tool output.** Vedex spaces out repeated full updates based on their size. Final results appear immediately and terminal output still streams incrementally.
+- **R35 · Messages and history.** Stopping a turn returns unsent queued messages to the composer. A closed session or rejected message leaves the queue for your next send. Fixes cover ACP follow-ups after a stop and Codex history after undoing or forking a conversation.
+- **R34 · Composer.** Shorter menus put the speed control next to the model.
+- **R33 · Windows and accounts.** Local file links work again and Codex refreshes the model list after account changes.
+- **R32 · History and delivery.** Vedex loads large tool results on demand, prefetches history in both directions and supports cancelling pending messages and recovering delivery receipts.
 
-In a Windows test with 3,002 prior prompts and a simulated Codex server, median time from Enter to the first visible text fell from 962 ms to 148 ms over six follow-up turns. This measures the desktop client. Cloud model latency was outside the test.
+**R31 benchmark.** In a Windows test with 3,002 prior prompts and a simulated Codex server, median time from Enter to the first visible text fell from 962 ms to 148 ms over six follow-up turns. This measures the desktop client. Cloud model latency was outside the test.
 
 ## Choosing between Vedex and Verre
 
 Choose Vedex for local Windows work with Codex and DSH, fixed project order, cache statistics and scheduled follow-ups. Choose [Verre](https://github.com/EveningStudy/verre/releases) for remote approvals from a phone, voice input or custom agents.
 
-| Workflow | Verre 0.8.1 | Vedex 0.8.1 R31 |
+| Workflow | Verre 0.8.1 (original comparison) | Vedex 0.8.6 R36 |
 | --- | --- | --- |
 | Agents and languages | 24 built-in agents, custom ACP commands and 8 UI languages | Codex, DSH, OpenCode and Pi only. English and Simplified Chinese. |
 | Projects and archives | Sidebar groups for in-progress and archived threads. Inactive projects move to Older projects. | All projects stay listed, with optional manual ordering. No in-progress group. Archives move to Settings. |

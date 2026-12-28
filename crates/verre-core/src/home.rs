@@ -54,6 +54,19 @@ pub(crate) struct State {
     pub push_key: Option<String>,
     #[serde(skip_serializing_if = "Locations::is_default")]
     pub locations: Locations,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window: Option<WindowPlacement>,
+}
+
+/// Where the desktop window was last. The position is in the desktop shell's own units, the size
+/// in logical pixels; for a maximized window both are what it returns to.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct WindowPlacement {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub maximized: bool,
 }
 
 /// Folders chosen in Settings → Storage instead of the defaults inside the data folder.
@@ -204,6 +217,17 @@ impl Home {
                 }
             }
         }
+    }
+
+    pub fn window(&self) -> Option<WindowPlacement> {
+        self.read_state(|state| state.window.clone())
+    }
+
+    pub fn set_window(&self, placement: WindowPlacement) -> Result<()> {
+        if self.window().as_ref() == Some(&placement) {
+            return Ok(());
+        }
+        self.change_state(|state| state.window = Some(placement))
     }
 
     pub fn root(&self) -> &Path {
@@ -1034,6 +1058,24 @@ fn windows_uninstaller_recognises_everything_in_the_data_directory() {
             "{expected} was not created"
         );
     }
+}
+
+#[test]
+fn the_window_placement_survives_a_restart() {
+    let parent = tempfile::tempdir().unwrap();
+    let open = || Home::open(parent.path().join(".verre"), parent.path().into()).unwrap();
+    let placement = WindowPlacement {
+        x: -2400.0,
+        y: 60.0,
+        width: 853.5,
+        height: 640.0,
+        maximized: true,
+    };
+    let home = open();
+    assert_eq!(home.window(), None);
+    home.set_window(placement.clone()).unwrap();
+    drop(home);
+    assert_eq!(open().window(), Some(placement));
 }
 
 #[test]

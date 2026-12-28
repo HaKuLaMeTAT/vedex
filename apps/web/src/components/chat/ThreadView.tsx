@@ -48,7 +48,7 @@ import { RpcFailure } from "~/api/protocol";
 import { Composer } from "./Composer";
 import { RequestItem } from "./Items";
 import { SignInCard } from "./NewThread";
-import { prepare } from "./OptionPicker";
+import { prepare } from "./optionChoices";
 import { sourceLabel } from "./sourceLabel";
 import { isGuardianReview } from "./subagent";
 import { Timeline, isPendingRequest } from "./Timeline";
@@ -422,7 +422,7 @@ function ThreadHeader({ thread, threadId }: { thread: ThreadControls | undefined
   const currentWorktree = worktrees?.isRepo ? worktrees.worktrees.find((w) => w.isCurrent && !w.isMain) : undefined;
   const idle = summary.status === "idle" || summary.status === "error";
   const modelOption = thread?.options.find((option) => option.category === "model");
-  const model = (modelOption && prepare(modelOption).find((choice) => choice.value === modelOption.currentValue)?.label) ?? summary.model;
+  const model = (modelOption && prepare(modelOption, t).find((choice) => choice.value === modelOption.currentValue)?.label) ?? summary.model;
   const source = summary.source !== "verre" ? t("thread.from", { source: sourceLabel(summary, agent?.name, t) }) : null;
   const projectLabel = cwd ? (quickChat ? t("sidebar.quickChats") : (projectName ?? basename(cwd))) : null;
 
