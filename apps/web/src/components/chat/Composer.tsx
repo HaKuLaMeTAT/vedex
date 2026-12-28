@@ -89,7 +89,7 @@ function isImageFile(file: File) {
 }
 
 /** Orders composer options into fixed canonical slots across every agent:
- * model -> thinking level -> primary mode -> approval policy -> active danger. Remaining options go to overflow. */
+ * model -> speed -> thinking level -> primary mode -> approval policy -> active danger. Remaining options go to overflow. */
 function dangerActive(option: ConfigOption) {
   return option.choices.some((choice) => choice.value === option.currentValue && isDangerChoice(option, choice));
 }
@@ -108,6 +108,7 @@ export function partitionOptions(options: ConfigOption[]) {
   const approvalMode = modes.find((option) => option.id === "approvalPolicy" && option.id !== primaryMode?.id);
 
   push(selectable.find((option) => option.category === "model"));
+  push(selectable.find((option) => option.id === "serviceTier"));
   push(selectable.find((option) => option.category === "thought_level"));
   push(primaryMode);
   push(approvalMode);
@@ -564,7 +565,7 @@ export function Composer(props: ComposerProps) {
     textareaRef.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [overflowKey]);
-  const iconProbe = primary.find((option) => option.category !== "model") ?? primary[0];
+  const iconProbe = primary.find((option) => option.id !== "serviceTier" && option.category !== "model") ?? primary[0];
   const stop = cancellable
     ? { label: t("composer.cancelSend"), run: () => void actions.cancelSend(props.draftKey) }
     : props.running && props.onStop
@@ -909,7 +910,7 @@ export function Composer(props: ComposerProps) {
                   <PopoverPopup side="top" align="start" className="w-80 p-1.5">
                     {overflow.map((option) => (
                       <div key={option.id} className="flex min-w-0 items-center justify-between gap-3 rounded-md ps-2">
-                        <span className="min-w-0 truncate text-sm text-muted-foreground" title={option.description ?? option.name}>
+                        <span className="min-w-0 truncate text-sm text-muted-foreground" title={option.name}>
                           {option.name}
                         </span>
                         <OptionPicker

@@ -49,7 +49,7 @@ export function fitComposerSlots(slots: ComposerSlots): ComposerFit {
     slots.widths.forEach((natural, index) => {
       if (hidden.has(index)) return;
       shown += 1;
-      if (iconOnly.has(index)) total += slots.iconWidth;
+      if (iconOnly.has(index)) total += Math.min(natural, slots.iconWidth);
       else total += truncated && slots.isModel[index] ? Math.min(natural, slots.modelMinWidth) : natural;
     });
     if (slots.hasExtra || hidden.size > 0) {

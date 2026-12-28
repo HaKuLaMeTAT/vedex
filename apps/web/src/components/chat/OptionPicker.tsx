@@ -1,4 +1,4 @@
-import { BrainIcon, CheckIcon, ChevronDownIcon, CpuIcon, RotateCcwIcon, SearchIcon, ShieldIcon, ShieldOffIcon, SlidersHorizontalIcon } from "lucide-react";
+import { BrainIcon, CheckIcon, ChevronDownIcon, CpuIcon, RotateCcwIcon, SearchIcon, ShieldIcon, ShieldOffIcon, SlidersHorizontalIcon, ZapIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import type { ConfigOption } from "~/api/types";
 import { useT } from "~/i18n";
@@ -109,11 +109,11 @@ export function OptionPicker({
   const emphasized = !danger && option.category === "mode" && Boolean(defaultValue && option.currentValue !== defaultValue);
   const Icon = danger ? ShieldOffIcon : categoryIcons[option.category];
   const label = current?.label || option.name;
-  const description = current?.description ?? option.description;
-  const tooltip = description ? `${option.name}: ${label} — ${description}` : `${option.name}: ${label}`;
+  const speed = option.id === "serviceTier";
+  const tooltip = `${option.name}: ${label}`;
   const triggerClass = cn(
     composerControlClass,
-    iconOnly
+    speed || iconOnly
       ? "px-1.5"
       : option.category === "model"
         ? "min-w-0 shrink min-w-[5.5rem] max-w-[13rem]"
@@ -123,7 +123,9 @@ export function OptionPicker({
     danger && "text-foreground [&_svg:not([class*='text-'])]:text-warning-foreground",
     emphasized && "text-foreground [&_svg:not([class*='text-'])]:text-foreground/80",
   );
-  const trigger = (
+  const trigger = speed ? (
+    <ZapIcon className={cn("size-3.5", current && current.value !== "default" && "fill-current text-foreground")} />
+  ) : (
     <>
       {option.category !== "model" || danger || iconOnly ? <Icon /> : null}
       {iconOnly ? null : <span className={cn("min-w-0 max-w-44 truncate", !current && "text-muted-foreground")}>{label}</span>}
@@ -136,10 +138,10 @@ export function OptionPicker({
   const resettable = danger && !!safeDefault && safeDefault !== option.currentValue && choices.some((choice) => choice.value === safeDefault);
   return (
     <Menu>
-      <MenuTrigger disabled={disabled} className={triggerClass} aria-label={option.name} title={tooltip}>
+      <MenuTrigger disabled={disabled} className={triggerClass} aria-label={option.id === "serviceTier" ? tooltip : option.name} title={tooltip}>
         {trigger}
       </MenuTrigger>
-      <MenuPopup side="top" align="start" className="w-64">
+      <MenuPopup side="top" align="start" className="w-max min-w-40 max-w-[min(20rem,var(--available-width))]">
         <MenuGroupLabel>{option.name}</MenuGroupLabel>
         <MenuRadioGroup value={option.currentValue} onValueChange={(value) => onChange(String(value))}>
           {sections(choices).map(([section, list], index) => (
@@ -147,14 +149,9 @@ export function OptionPicker({
               {index > 0 ? <MenuSeparator /> : null}
               {section ? <MenuGroupLabel className="pt-1 pb-0.5 text-2xs uppercase tracking-wide">{section}</MenuGroupLabel> : null}
               {list.map((choice) => (
-                <MenuRadioItem key={choice.value} value={choice.value} className="items-start py-1.5">
-                  <span className="flex min-w-0 flex-col">
-                    <span className="inline-flex items-center gap-1.5 truncate">
-                      {choice.danger ? <ShieldOffIcon className="size-3.5 shrink-0 text-warning-foreground" /> : null}
-                      <span className="truncate">{choice.label}</span>
-                    </span>
-                    {choice.description ? <span className="text-xs text-muted-foreground">{choice.description}</span> : null}
-                  </span>
+                <MenuRadioItem key={choice.value} value={choice.value}>
+                  {choice.danger ? <ShieldOffIcon className="size-3.5 shrink-0 text-warning-foreground" /> : null}
+                  <span className="truncate" title={choice.label}>{choice.label}</span>
                 </MenuRadioItem>
               ))}
             </div>
@@ -221,7 +218,7 @@ function SearchablePicker({
         }
       }}
     >
-      <PopoverTrigger disabled={disabled} className={triggerClass} aria-label={option.name} title={tooltip}>
+      <PopoverTrigger disabled={disabled} className={triggerClass} aria-label={option.id === "serviceTier" ? tooltip : option.name} title={tooltip}>
         {trigger}
       </PopoverTrigger>
       <PopoverPopup side="top" align="start" className="w-72" initialFocus={inputRef}>
