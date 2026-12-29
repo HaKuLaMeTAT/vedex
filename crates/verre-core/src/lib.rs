@@ -12,6 +12,7 @@ mod links;
 mod locations;
 mod manage;
 mod presence;
+mod memory;
 mod rate_limits;
 pub mod registry;
 mod schedules;
@@ -19,6 +20,7 @@ pub mod server;
 pub mod service;
 mod sessions;
 pub mod storage;
+mod watch;
 pub mod workspace;
 
 pub use service::{Core, WindowTheme};

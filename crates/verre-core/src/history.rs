@@ -6,7 +6,7 @@ use std::{
     time::{Duration, UNIX_EPOCH},
 };
 
-use notify::{EventKind, RecursiveMode, Watcher};
+use notify::{EventKind, RecursiveMode};
 use tokio::{
     sync::mpsc,
     task::JoinSet,
@@ -19,7 +19,8 @@ use verre_proto::{
 };
 
 use crate::{
-    internal, links::Projection, now, registry::Registry, service::summary, storage::Changes, Core,
+    internal, links::Projection, now, registry::Registry, service::summary, storage::Changes,
+    watch::Subscription, Core,
 };
 
 mod native;
@@ -41,6 +42,23 @@ struct Entry {
     /// What the transcript was read from. Metadata in `mark` can change without it, for example
     /// when an agent rewrites its summary database; only a new content mark means re-indexing.
     content: Option<String>,
+    /// The working folder as recorded, until something needs the form shown.
+    folder: Option<PathBuf>,
+}
+
+impl Entry {
+    /// Showing a folder resolves its links, which opens it, and a folder on a WSL or network
+    /// share takes long to answer and keeps the other side awake. Only a listing that is written
+    /// or read pays for it, not every scan of unchanged sessions.
+    fn resolve_folder(&mut self) {
+        if let Some(folder) = self.folder.take() {
+            self.thread.cwd = Some(
+                crate::files::normalize(&folder)
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+        }
+    }
 }
 
 /// Leaving a protocol-only agent alone while nobody looks at Verre is the point: a listing can
@@ -277,8 +295,15 @@ fn directory_id(path: &Path) -> Option<DirectoryId> {
     })
 }
 
+/// Whether anything about the agent can change without a refresh being asked for. One that is not
+/// installed and left no sessions on disk has nothing to do until its binary turns up, which
+/// replaces the registry and so restarts its loop, or the user refreshes.
+fn polls(installed: bool, disk_store: bool) -> bool {
+    installed || disk_store
+}
+
 fn refresh_watches(
-    watcher: &mut impl Watcher,
+    watcher: &mut Subscription,
     watched: &mut HashMap<PathBuf, DirectoryId>,
     paths: &[PathBuf],
     enabled: bool,
@@ -290,7 +315,7 @@ fn refresh_watches(
             continue;
         }
         if watched.remove(path).is_some() {
-            let _ = watcher.unwatch(path);
+            watcher.unwatch(path);
             changed = true;
         }
         if let Some(id) = current {
@@ -356,38 +381,30 @@ impl Core {
         let (wake, mut changed) = mpsc::channel(1);
         let agent_id = id.to_owned();
         let session_file = sessions.as_ref().map(|watch| watch.relevant);
-        let mut watcher = if watch_paths.is_empty() {
-            None
-        } else {
-            notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-                if event.is_err()
-                    || event.is_ok_and(|event| {
-                        !matches!(event.kind, EventKind::Access(_))
-                            && event.paths.iter().any(|path| {
-                                (disk_store && relevant(&agent_id, path))
-                                    || session_file.is_some_and(|relevant| {
-                                        file_name(path).is_some_and(|name| {
-                                            !name.ends_with("-shm") && relevant(name)
-                                        })
-                                    })
+        let mut watcher = self.watches.subscribe(move |event| {
+            if event.as_ref().map_or(true, |event| {
+                !matches!(event.kind, EventKind::Access(_))
+                    && event.paths.iter().any(|path| {
+                        (disk_store && relevant(&agent_id, path))
+                            || session_file.is_some_and(|relevant| {
+                                file_name(path)
+                                    .is_some_and(|name| !name.ends_with("-shm") && relevant(name))
                             })
                     })
-                {
-                    let _ = wake.try_send(());
-                }
-            })
-            .ok()
-        };
+            }) {
+                let _ = wake.try_send(());
+            }
+        });
         let mut watched = HashMap::new();
         let mut state = WatchState::default();
         let mut installed = agent.snapshot().is_none_or(|info| info.installed);
         let mut requested = true;
         loop {
+            // 先订阅再读刷新代数，休眠期间也能响应手动刷新。
+            let refresh = self.history_requested.notified();
+            tokio::pin!(refresh);
             let enabled = self.check_agent_enabled(id).is_ok();
-            if watcher.as_mut().is_some_and(|watcher| {
-                refresh_watches(watcher, &mut watched, &watch_paths, enabled)
-            }) && enabled
-            {
+            if refresh_watches(&mut watcher, &mut watched, &watch_paths, enabled) && enabled {
                 requested = true;
                 if !disk_store {
                     state.session_change = Some(Instant::now());
@@ -401,14 +418,14 @@ impl Core {
                 state.empty.clear();
                 installed = agent.snapshot().is_none_or(|info| info.installed);
             }
+            let running = enabled && agent.runtime_running();
             if enabled {
                 let presence = self.presence.snapshot(id);
                 // Keep disk history available without booting an agent to fill gaps.
-                let running = agent.runtime_running();
                 let input = WatchInput {
                     disk_store,
                     installed: installed && running,
-                    fully_watched: watcher.is_some() && watched.len() == watch_paths.len(),
+                    fully_watched: watched.len() == watch_paths.len(),
                     requested,
                     explicit,
                     runtime_running: running && !disk_store,
@@ -435,7 +452,7 @@ impl Core {
             requested = false;
             let interval = if !state.queue.is_empty() {
                 Duration::from_millis(250)
-            } else if !disk_store && !agent.runtime_running() {
+            } else if !disk_store && !running {
                 Duration::from_secs(30)
             } else if !self.presence.any_visible() {
                 Duration::from_secs(15)
@@ -443,8 +460,8 @@ impl Core {
                 Duration::from_secs(3)
             };
             tokio::select! {
-                _ = time::sleep(interval) => {},
-                _ = self.history_requested.notified() => {},
+                _ = time::sleep(interval), if polls(installed, disk_store) => {},
+                _ = &mut refresh => {},
                 Some(()) = changed.recv() => {
                     // Codex updates the rollout and multiple SQLite WALs during a
                     // turn. Coalesce repeated scans without postponing the last one
@@ -457,7 +474,7 @@ impl Core {
                     }
                     tokio::select! {
                         _ = time::sleep(delay) => {},
-                        _ = self.history_requested.notified() => {},
+                        _ = &mut refresh => {},
                     }
                     while changed.try_recv().is_ok() {}
                     requested = true;
@@ -801,6 +818,7 @@ impl Core {
                                     hint: None,
                                     mark: failed_mark,
                                     content: None,
+                                    folder: None,
                                 },
                             );
                         } else if let Some(mut fallback) = fallback {
@@ -824,6 +842,7 @@ impl Core {
             }
             let previous = known.remove(&entry.thread.id).unwrap_or_default();
             if previous.0.as_ref() != Some(&entry.mark) {
+                entry.resolve_folder();
                 if entry.thread.title.trim().is_empty() {
                     entry.thread.title = self
                         .store
@@ -837,7 +856,7 @@ impl Core {
                 let title = self.overlay(entry.thread.clone()).title;
                 let store = self.store.clone();
                 let mark = entry.mark.clone();
-                let hint = entry.hint;
+                let hint = entry.hint.take();
                 let thread = entry.thread.clone();
                 let _edit_guard = self.edit_history(&thread.id).await;
                 if self.session_change_gen.load(Ordering::Acquire) != change_gen {
@@ -863,7 +882,10 @@ impl Core {
                     synced.scanned += 1;
                 }
                 _ if failed_before.get(&entry.thread.id) == Some(&content) => synced.scanned += 1,
-                _ => synced.queue.push((entry.thread, content, entry.mark)),
+                _ => {
+                    entry.resolve_folder();
+                    synced.queue.push((entry.thread, content, entry.mark));
+                }
             }
         }
         if !retag.is_empty() {
@@ -1372,10 +1394,11 @@ async fn blocking<T: Send + 'static>(
 fn insert(
     entries: &mut HashMap<String, Entry>,
     id: &str,
-    record: SessionRecord,
+    mut record: SessionRecord,
     archived: bool,
     mark: String,
 ) {
+    let folder = record.cwd.take();
     let hint = record.parent_native_id.as_ref().map(|parent| {
         if parent.contains(':') {
             parent.clone()
@@ -1392,6 +1415,7 @@ fn insert(
             hint,
             mark,
             content: None,
+            folder,
         },
     );
 }
@@ -1514,11 +1538,28 @@ mod tests {
     use super::*;
     use crate::home::Home;
 
+    #[tokio::test(start_paused = true)]
+    async fn an_agent_with_nothing_to_poll_waits_until_it_is_asked() {
+        let root = tempfile::tempdir().unwrap();
+        let absent = CountingAgent::absent("kiro");
+        let registry = Registry::new([absent.clone() as Arc<dyn Agent>]).unwrap();
+        let home = Home::open(root.path().join(".verre"), root.path().into()).unwrap();
+        let core = Core::new(home, registry);
+        tokio::spawn(core.clone().history_worker());
+        time::sleep(Duration::from_secs(3600)).await;
+        assert_eq!(absent.looked(), 1, "looked at once");
+
+        core.request_history_refresh();
+        time::sleep(Duration::from_secs(3600)).await;
+        assert_eq!(absent.looked(), 2, "and once for the refresh");
+        assert_eq!(absent.listed(), 0);
+    }
+
     #[test]
     fn renews_a_watch_when_the_directory_is_replaced_between_polls() {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("sessions");
-        let mut watcher = notify::NullWatcher;
+        let mut watcher = crate::watch::Watches::default().subscribe(|_| {});
         let mut watched = HashMap::new();
         let mut refresh = |enabled| {
             refresh_watches(
@@ -1543,6 +1584,10 @@ mod tests {
         assert!(refresh(true));
         fs::remove_file(path.join("new")).unwrap();
         fs::remove_dir(&path).unwrap();
+        // Windows 在旧监听句柄关闭前会拒绝同名重建，先让轮询观察到删除。
+        // 上面的重命名场景仍覆盖两次轮询之间直接替换目录。
+        #[cfg(windows)]
+        assert!(refresh(true));
         fs::create_dir(&path).unwrap();
         assert!(refresh(true));
         assert!(!refresh(true));
@@ -3020,6 +3065,8 @@ mod tests {
         listing: Mutex<Vec<SessionRecord>>,
         listed: std::sync::atomic::AtomicUsize,
         reads: std::sync::atomic::AtomicUsize,
+        absent: bool,
+        looked: std::sync::atomic::AtomicUsize,
         resume_read: tokio::sync::Notify,
     }
 
@@ -3030,8 +3077,22 @@ mod tests {
                 listing: Mutex::new(records),
                 listed: Default::default(),
                 reads: Default::default(),
+                absent: false,
+                looked: Default::default(),
                 resume_read: Default::default(),
             })
+        }
+
+        /// An agent whose binary was not found.
+        fn absent(id: &'static str) -> Arc<Self> {
+            let mut agent = Self::new(id, Vec::new());
+            Arc::get_mut(&mut agent).unwrap().absent = true;
+            agent
+        }
+
+        /// How often the history loop went through a round for this agent.
+        fn looked(&self) -> usize {
+            self.looked.load(Ordering::SeqCst)
         }
 
         fn listed(&self) -> usize {
@@ -3075,6 +3136,19 @@ mod tests {
             })
         }
 
+        fn snapshot(&self) -> Option<AgentInfo> {
+            self.absent.then(|| {
+                let mut info = crate::registry::disabled_info(self.id);
+                info.installed = false;
+                info
+            })
+        }
+
+        fn runtime_running(&self) -> bool {
+            self.looked.fetch_add(1, Ordering::SeqCst);
+            false
+        }
+
         async fn list_without_runtime(&self) -> Result<Option<SessionPage>> {
             Ok((self.id == "antigravity").then(|| SessionPage {
                 sessions: self.listing.lock().unwrap().clone(),
@@ -3110,6 +3184,28 @@ mod tests {
         }
 
         async fn shutdown(&self) {}
+    }
+
+    #[tokio::test]
+    async fn listed_folders_are_shown_resolved() {
+        let root = tempfile::tempdir().unwrap();
+        let project = root.path().join("project");
+        fs::create_dir(&project).unwrap();
+        let shown = crate::files::normalize(&project)
+            .to_string_lossy()
+            .into_owned();
+        let mut session = record("session");
+        session.cwd = Some(project.join("..").join("project"));
+        let agent = CountingAgent::new("kiro", vec![session]);
+        let registry = Registry::new([agent.clone() as Arc<dyn Agent>]).unwrap();
+        let home = Home::open(root.path().join(".verre"), root.path().into()).unwrap();
+        let core = Core::new(home, registry);
+        for _ in 0..2 {
+            core.refresh_history().await;
+            let saved = core.store.get("kiro:session").unwrap().unwrap();
+            assert_eq!(saved.cwd.as_deref(), Some(shown.as_str()));
+        }
+        assert_eq!(agent.reads(), 1, "the second listing found nothing new");
     }
 
     #[tokio::test]

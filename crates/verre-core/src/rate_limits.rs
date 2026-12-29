@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use notify::{EventKind, RecursiveMode, Watcher};
+use notify::{EventKind, RecursiveMode};
 use serde::Deserialize;
 use serde_json::Value;
 use tokio::sync::mpsc;
@@ -210,18 +210,13 @@ fn touches_feed(event: &notify::Event) -> bool {
 impl Core {
     pub(crate) async fn rate_limits_worker(self: Arc<Self>) {
         let (tx, mut rx) = mpsc::channel::<()>(8);
-        let _watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+        let mut watcher = self.watches.subscribe(move |event| {
             if event.as_ref().map_or(true, touches_feed) {
                 let _ = tx.try_send(());
             }
-        })
-        .ok()
-        .and_then(|mut watcher| {
-            watcher
-                .watch(self.home.root(), RecursiveMode::NonRecursive)
-                .ok()
-                .map(|()| watcher)
         });
+        // Without the watch the poll below still picks the feed up.
+        let _ = watcher.watch(self.home.root(), RecursiveMode::NonRecursive);
 
         let core = &*self;
         let reload = || {

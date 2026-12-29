@@ -55,6 +55,7 @@ pub struct Core {
     detection: RwLock<Detection>,
     detection_refresh: Mutex<()>,
     pub(crate) history_requested: Notify,
+    pub(crate) watches: crate::watch::Watches,
     /// Bumped when the user asks for fresh history; watchers then also ask the agents themselves.
     pub(crate) history_epoch: AtomicU64,
     pub(crate) presence: crate::presence::Presence,
@@ -110,6 +111,7 @@ impl Core {
             dsh_balance: Mutex::default(),
             registry: RwLock::new(Arc::new(registry)),
             registry_changed: watch::channel(()).0,
+            watches: Default::default(),
             theme,
             badge,
             language,
@@ -575,6 +577,7 @@ impl Core {
             if last_check.elapsed() >= Duration::from_secs(60) {
                 last_check = std::time::Instant::now();
                 self.refresh_binary_presence().await;
+                crate::memory::release_free();
             }
             if started.elapsed() >= Duration::from_secs(60)
                 && last_upkeep.is_none_or(|at| at.elapsed() >= Duration::from_secs(3600))

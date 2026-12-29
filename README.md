@@ -4,12 +4,13 @@
 
 **Vedex is my personal Windows fork of [Verre](https://github.com/EveningStudy/verre).** I built it as a lightweight alternative to Codex Desktop so I could switch between Codex and DeepSeek Harness (DSH) in the same project. Thanks to EveningStudy and the Verre contributors for the original app.
 
-**0.8.6 R40** is based on [Verre v0.8.6](https://github.com/EveningStudy/verre/tree/v0.8.6) with selected changes from [v0.8.7](https://github.com/EveningStudy/verre/releases/tag/v0.8.7). R40 is the Vedex revision.
+**0.8.6 R41** is based on [Verre v0.8.6](https://github.com/EveningStudy/verre/tree/v0.8.6) with selected changes from [v0.8.7](https://github.com/EveningStudy/verre/releases/tag/v0.8.7). R41 is the Vedex revision.
 
-To upgrade, quit Vedex from the tray, extract `Vedex-0.8.6-R40-portable-x64.zip` into the existing folder and keep the optional host folders. Open **Settings → About** and confirm **0.8.6 R40**. Early R35 and R36 builds incorrectly displayed R34.
+To upgrade, quit Vedex from the tray, extract `Vedex-0.8.6-R41-portable-x64.zip` into the existing folder and keep the optional host folders. Open **Settings → About** and confirm **0.8.6 R41**. Early R35 and R36 builds incorrectly displayed R34.
 
 ## Recent changes
 
+- **R41 · Background resource use.** Vedex keeps up to 16 idle conversations. After a minute, eligible disk-backed histories share a 32 MiB budget for estimated message size. The largest are evicted first. File watches now share one watcher, and the Windows core periodically asks the heap to return unused memory.
 - **R40 · Neon editing performance.** The writing window skips background blur and builds the full preview only when expanded. Edits are saved immediately in the open task.
 - **R39 · Independent Neon drafts.** Open the sidebar pen to type or paste text, or import a selection or draft. Only imported text can replace chat content after confirmation. Auto-approved Codex MCP calls no longer prompt for input.
 - **R38 · Codex MCP permissions.** Allow a server for one attached session or remember its exact name across Vedex projects and restarts. This includes new, write and delete tools. Review or revoke server grants in **Settings → Threads → MCP permissions**. Native per-tool approvals remain separate.
