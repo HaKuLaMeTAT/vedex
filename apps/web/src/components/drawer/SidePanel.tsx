@@ -42,8 +42,7 @@ export function SidePanel({ threadId }: { threadId: string }) {
   const canAsk = supported && !pending && text.trim() !== "";
   const ask = () => {
     if (!canAsk) return;
-    actions.askSide(threadId, text);
-    setText("");
+    if (actions.askSide(threadId, text)) setText("");
   };
 
   return (

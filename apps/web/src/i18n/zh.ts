@@ -640,6 +640,7 @@ export const zh: Record<MessageKey, string> = {
   "open.copyFilePath": "复制路径",
   "drawer.children": "关联会话（{n}）",
   "drawer.noChildren": "没有找到关联会话。",
+  "side.timeout": "Codex 旁问超时。主对话未受影响，可稍后重试。",
   "side.title": "旁问",
   "side.placeholder": "提问，不加入对话…",
   "side.ask": "提问",

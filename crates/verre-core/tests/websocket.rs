@@ -170,6 +170,8 @@ async fn browser_fixture(path: &Path, cwd: &Path) {
         prompts: Default::default(),
         attaches: Default::default(),
         hold_attach: Default::default(),
+        side_started: Default::default(),
+        side_finish: Default::default(),
         detaches: Default::default(),
         shutdowns: Default::default(),
         background: Arc::new(true.into()),
@@ -222,6 +224,8 @@ async fn exercise(path: &Path, cwd: &Path, fake_bin: &Path) {
         prompts: Default::default(),
         attaches: Default::default(),
         hold_attach: Default::default(),
+        side_started: Default::default(),
+        side_finish: Default::default(),
         detaches: Default::default(),
         shutdowns: Default::default(),
         background: Default::default(),
@@ -322,8 +326,9 @@ async fn exercise(path: &Path, cwd: &Path, fake_bin: &Path) {
         unauthenticated.request("app.hello", hello()).await["error"]["code"],
         "unauthorized"
     );
+    // Vedex allows twelve seconds for the initial handshake.
     unauthenticated
-        .wait_closed_within(Duration::from_secs(6))
+        .wait_closed_within(Duration::from_secs(15))
         .await;
     assert_eq!(
         http(
@@ -510,7 +515,7 @@ async fn exercise(path: &Path, cwd: &Path, fake_bin: &Path) {
         first
             .call("workspace.readFile", json!({"cwd": cwd, "path": "file.rs"}))
             .await,
-        json!({"path": "file.rs", "resolvedPath": "file.rs", "sizeBytes": 8,
+        json!({"path": "file.rs", "resolvedPath": cwd.join("file.rs"), "sizeBytes": 8,
             "content": {"kind": "text", "text": "sentinel", "language": "rust", "truncated": false}})
     );
     assert_eq!(
@@ -848,6 +853,31 @@ async fn exercise(path: &Path, cwd: &Path, fake_bin: &Path) {
         .iter()
         .all(|event| event["event"] != "thread.event"));
     assert_eq!(fake.attaches.load(Ordering::Relaxed), 1);
+    let held = first
+        .send_request(
+            "threads.sideQuestion",
+            json!({"threadId":id, "question":"Hold?"}),
+        )
+        .await;
+    tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        fake.side_started.notified(),
+    )
+    .await
+    .unwrap();
+    let duplicate = second
+        .request(
+            "threads.sideQuestion",
+            json!({"threadId":id, "question":"Again?"}),
+        )
+        .await;
+    assert_eq!(duplicate["error"]["code"], "busy");
+    second.call("agents.list", json!({})).await;
+    fake.side_finish.notify_one();
+    assert_eq!(
+        first.recv_response(held).await["error"]["message"],
+        "sample timed out"
+    );
     for (question, answer) in [
         ("One?", "Side answer: One? after []"),
         ("Two?", "Side answer: Two? after [\"One?\"]"),

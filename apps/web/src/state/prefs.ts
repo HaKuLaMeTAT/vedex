@@ -166,6 +166,7 @@ let pushRemote: ((prefs: PrefsData) => Promise<unknown>) | null = null;
 let pushTimer: ReturnType<typeof setTimeout> | null = null;
 let pending: PrefsData = {};
 let sending: PrefsData | null = null;
+let prefsWrite = Promise.resolve();
 
 function writeCache() {
   try {
@@ -197,16 +198,19 @@ export function flushPrefs() {
     clearTimeout(pushTimer);
     pushTimer = null;
   }
-  if (!pushRemote || sending === data || Object.keys(pending).length === 0) return;
+  if (!pushRemote || sending === data || Object.keys(pending).length === 0) return prefsWrite;
+  const push = pushRemote;
   const snapshot = data;
   sending = snapshot;
   const done = () => {
     if (sending === snapshot) sending = null;
   };
-  void pushRemote(snapshot).then(() => {
+  // Serialize snapshots so an older write cannot land after the exit flush.
+  prefsWrite = prefsWrite.then(() => push(snapshot)).then(() => {
     if (data === snapshot) pending = {};
     done();
   }, done);
+  return prefsWrite;
 }
 
 /** Called once the connection is up. Stored preferences win; if the core has none yet, the local

@@ -631,7 +631,7 @@ function ThreadComposer({ thread }: { thread: ThreadControls }) {
       }}
       onSideQuestion={sideQuestion ? (question) => {
         actions.openSideDrawer();
-        if (question) actions.askSide(summary.id, question);
+        return !question || actions.askSide(summary.id, question);
       } : undefined}
       onSubmit={(content) =>
         actions.send(summary.id, content).catch((error: unknown) => {

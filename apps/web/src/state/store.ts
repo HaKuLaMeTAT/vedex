@@ -283,6 +283,11 @@ function normalizeDesktopRecovery(raw: unknown): DesktopRecovery | null {
 
 export async function loadDesktopRecovery() {
   if (!getDesktopChrome().embeddedCore || !window.__TAURI_INTERNALS__?.invoke) return;
+  window.addEventListener("vedex-before-quit", async () => {
+    if (saveTimer) saveRecovery(true);
+    await Promise.all([saving, flushPrefs()]);
+    await window.__TAURI_INTERNALS__!.invoke!("desktop_writes_finished");
+  });
   try {
     const raw = await window.__TAURI_INTERNALS__.invoke("desktop_recovery", { update: null });
     const saved = normalizeDesktopRecovery(raw);
@@ -2412,7 +2417,9 @@ export const actions = {
   },
 
   askSide(threadId: string, question: string) {
-    const earlier = get().sideQuestions[threadId] ?? [];
+    const entries = get().sideQuestions[threadId] ?? [];
+    if (entries.some((entry) => entry.error === null)) return false;
+    const earlier = entries.filter((entry) => entry.question !== question).slice(-19);
     const id = ++sideQuestionSeq;
     set({ sideQuestions: { ...get().sideQuestions, [threadId]: [...earlier, { id, question, error: null }] } });
     const settle = (error: string | null) => {
@@ -2426,13 +2433,18 @@ export const actions = {
       .then(({ answer }) => {
         settle(null);
         // The core reports the answer it kept just before this. Older ones keep none.
-        patchOpen(threadId, ({ sideAnswers }) =>
-          sideAnswers.some((side) => side.question === question && side.answer === answer)
-            ? {}
-            : { sideAnswers: [...sideAnswers, { id: `local:${id}`, ts: Date.now(), question, answer }] },
-        );
+        if (get().open[threadId]?.sideAnswers.some((side) => side.question === question && side.answer === answer)) return;
+        patchOpen(threadId, ({ sideAnswers }) => ({
+          sideAnswers: [...sideAnswers, { id: `local:${id}`, ts: Date.now(), question, answer }],
+        }));
       })
-      .catch((error: unknown) => settle(errorMessage(error)));
+      .catch((error: unknown) => {
+        if (!get().sideQuestions[threadId]?.some((entry) => entry.id === id)) return;
+        if (!get().sideDrafts[threadId]) actions.setSideDraft(threadId, question);
+        const message = errorMessage(error);
+        settle(message.includes("sample timed out") ? translate(resolvedLanguage(usePrefs.getState().language), "side.timeout") : message);
+      });
+    return true;
   },
 
   async rewindFiles(threadId: string, userMessageId: string, dryRun: boolean): Promise<RewindFilesResult> {

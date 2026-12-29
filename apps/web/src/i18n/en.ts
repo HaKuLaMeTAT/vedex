@@ -674,6 +674,7 @@ export const en = {
   "history.rewound": "Files rewound",
   "drawer.children": "Linked sessions ({n})",
   "drawer.noChildren": "No linked sessions found.",
+  "side.timeout": "Codex timed out answering the side question. Your conversation is unchanged. Try again later.",
   "side.title": "Side question",
   "side.placeholder": "Ask without adding to the conversation…",
   "side.ask": "Ask",

@@ -137,7 +137,10 @@ impl Server {
             .layer(middleware::from_fn(check_origin))
             .with_state(self.state);
         let schedules = tokio::spawn(core.clone().schedule_worker());
-        let history = tokio::spawn(core.clone().history_worker());
+        let mut stopping = self.stop.subscribe();
+        let history = tokio::spawn(core.clone().history_worker(async move {
+            let _ = stopping.wait_for(|stopping| *stopping).await;
+        }));
         let sessions = tokio::spawn(core.clone().session_worker());
         let rate_limits = tokio::spawn(core.clone().rate_limits_worker());
         let result = axum::serve(
@@ -151,7 +154,6 @@ impl Server {
         .await;
         schedules.abort();
         let _ = schedules.await;
-        history.abort();
         sessions.abort();
         rate_limits.abort();
         let _ = history.await;

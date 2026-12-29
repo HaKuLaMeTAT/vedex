@@ -44,7 +44,26 @@ const MAIN_WINDOW: &str = "main";
 #[cfg(target_os = "macos")]
 const MACOS_TOPBAR_HEIGHT: f64 = 48.0;
 
-pub(crate) struct CoreShutdown(pub(crate) Mutex<Option<ShutdownHandle>>);
+struct CoreShutdown(Mutex<ExitPhase>);
+
+enum ExitPhase {
+    Running(ShutdownHandle),
+    Flushing(Option<tokio::sync::oneshot::Sender<()>>),
+    Stopped,
+}
+
+#[tauri::command]
+async fn desktop_writes_finished(window: WebviewWindow) -> std::result::Result<(), String> {
+    require_local_window(&window)?;
+    if let Some(state) = window.try_state::<CoreShutdown>() {
+        if let ExitPhase::Flushing(sender) = &mut *state.0.lock().unwrap() {
+            if let Some(sender) = sender.take() {
+                let _ = sender.send(());
+            }
+        }
+    }
+    Ok(())
+}
 
 struct LocalOrigin(String);
 
@@ -120,6 +139,7 @@ pub fn run() -> Result<()> {
             mcp_grants,
             files::save_download,
             files::desktop_recovery,
+            desktop_writes_finished,
             list_font_families,
             launch_at_login,
             set_launch_at_login
@@ -142,7 +162,9 @@ pub fn run() -> Result<()> {
             let (language_rx, lang) = match core {
                 Ok(mut handle) => {
                     app.manage(handle.embedded_core.clone());
-                    app.manage(CoreShutdown(Mutex::new(handle.shutdown.take())));
+                    if let Some(shutdown) = handle.shutdown.take() {
+                        app.manage(CoreShutdown(Mutex::new(ExitPhase::Running(shutdown))));
+                    }
                     let language_rx = handle.language_rx.clone();
                     let initial_lang = language_rx.as_ref().and_then(|rx| rx.borrow().clone());
                     let lang = resolve_desktop_lang(initial_lang.as_deref());
@@ -181,14 +203,38 @@ pub fn run() -> Result<()> {
         } => show_main_window(app),
         RunEvent::ExitRequested { api, code, .. } => {
             if let Some(state) = app.try_state::<CoreShutdown>() {
-                if let Some(shutdown) = state.0.lock().unwrap().take() {
-                    api.prevent_exit();
-                    let exit_app = app.clone();
-                    tauri::async_runtime::spawn(async move {
-                        let _ = tokio::time::timeout(Duration::from_secs(3), shutdown.stop()).await;
-                        exit_app.exit(code.unwrap_or(0));
-                    });
+                let mut phase = state.0.lock().unwrap();
+                if matches!(*phase, ExitPhase::Stopped) {
+                    return;
                 }
+                api.prevent_exit();
+                if matches!(*phase, ExitPhase::Flushing(_)) {
+                    return;
+                }
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                let ExitPhase::Running(shutdown) =
+                    std::mem::replace(&mut *phase, ExitPhase::Flushing(Some(tx)))
+                else {
+                    unreachable!()
+                };
+                drop(phase);
+                let exit_app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    // Keep both IPC and the prefs socket alive until the WebView hands off its writes.
+                    if let Some(window) = exit_app.get_webview_window(MAIN_WINDOW) {
+                        if window.eval("window.dispatchEvent(new Event('vedex-before-quit'))").is_ok()
+                            && tokio::time::timeout(Duration::from_secs(3), rx).await.is_err()
+                        {
+                            eprintln!("Timed out waiting for desktop writes");
+                        }
+                    }
+                    // The server itself allows up to five seconds for agent shutdown.
+                    if tokio::time::timeout(Duration::from_secs(8), shutdown.stop()).await.is_err() {
+                        eprintln!("Timed out stopping the embedded core");
+                    }
+                    *exit_app.state::<CoreShutdown>().0.lock().unwrap() = ExitPhase::Stopped;
+                    exit_app.exit(code.unwrap_or(0));
+                });
             }
         }
         _ => {}
@@ -602,6 +648,10 @@ fn watch_window_close(window: &WebviewWindow, core: Weak<Core>) {
                 api.prevent_close();
                 let _ = w.hide();
                 report_hidden(&w, true);
+            } else if w.try_state::<CoreShutdown>().is_some() {
+                // Closing the last window would destroy the WebView before ExitRequested.
+                api.prevent_close();
+                w.app_handle().exit(0);
             }
         }
     });

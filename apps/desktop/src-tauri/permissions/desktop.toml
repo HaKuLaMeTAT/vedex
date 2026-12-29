@@ -1,4 +1,4 @@
 [[permission]]
 identifier = "allow-desktop-actions"
 description = "Save a user-selected download, open a paired host window, manage local MCP grants or invoke local Neon writing."
-commands.allow = ["save_download", "open_host", "desktop_recovery", "neon_bridge", "mcp_grants"]
+commands.allow = ["save_download", "open_host", "desktop_recovery", "desktop_writes_finished", "neon_bridge", "mcp_grants"]

@@ -34,7 +34,7 @@ vi.hoisted(() => {
   });
 });
 
-const { startSync, useStore } = await import("./store");
+const { actions, startSync, useStore } = await import("./store");
 
 const ROUND_TRIP = 200;
 const EVENT_EVERY = 30;
@@ -103,4 +103,19 @@ it("rechecks a snapshot when a newer gap arrived in transit", async () => {
   expect(opens()).toBe(2);
   expect(opened().seq).toBe(seq);
   expect(opened().items).toEqual([answer()]);
+});
+
+it("keeps one side request per thread and preserves a newer draft on timeout", async () => {
+  request.mockRejectedValueOnce(new Error("JSON-RPC error -32603: sample timed out"));
+  expect(actions.askSide("thread", "first")).toBe(true);
+  expect(actions.askSide("thread", "again")).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(useStore.getState().sideDrafts.thread).toBe("first");
+  expect(useStore.getState().sideQuestions.thread?.[0]?.error).toMatch(/Codex (timed out|旁问超时)/);
+  request.mockRejectedValueOnce(new Error("sample timed out"));
+  expect(actions.askSide("thread", "first")).toBe(true);
+  actions.setSideDraft("thread", "new text");
+  await vi.advanceTimersByTimeAsync(1);
+  expect(useStore.getState().sideDrafts.thread).toBe("new text");
+  expect(useStore.getState().sideQuestions.thread).toHaveLength(1);
 });

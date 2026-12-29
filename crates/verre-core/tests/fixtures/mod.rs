@@ -19,6 +19,8 @@ pub(crate) struct Fake {
     pub prompts: Arc<Mutex<Vec<Vec<ContentBlock>>>>,
     pub attaches: AtomicUsize,
     pub hold_attach: AtomicBool,
+    pub side_started: Arc<tokio::sync::Notify>,
+    pub side_finish: Arc<tokio::sync::Notify>,
     pub detaches: Arc<AtomicUsize>,
     pub shutdowns: AtomicUsize,
     pub background: Arc<AtomicBool>,
@@ -378,6 +380,8 @@ impl Fake {
             log: Arc::new(WireLog::default()),
             authenticated: self.authenticated.clone(),
             background: self.background.clone(),
+            side_started: self.side_started.clone(),
+            side_finish: self.side_finish.clone(),
         }
     }
 }
@@ -391,6 +395,8 @@ struct FakeSession {
     log: Arc<WireLog>,
     authenticated: Arc<AtomicBool>,
     background: Arc<AtomicBool>,
+    side_started: Arc<tokio::sync::Notify>,
+    side_finish: Arc<tokio::sync::Notify>,
 }
 
 impl FakeSession {
@@ -557,6 +563,14 @@ impl Session for FakeSession {
     }
 
     async fn side_question(&self, question: &str, earlier: &[SideAnswer]) -> Result<String> {
+        if question == "Hold?" {
+            self.side_started.notify_one();
+            self.side_finish.notified().await;
+            return Err(verre_agent_api::AgentError::new(
+                ErrorCode::Internal,
+                "sample timed out",
+            ));
+        }
         let earlier: Vec<_> = earlier.iter().map(|side| side.question.as_str()).collect();
         Ok(format!("Side answer: {question} after {earlier:?}"))
     }

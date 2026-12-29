@@ -185,7 +185,7 @@ export interface ComposerProps {
   onOptionChange: (optionId: string, value: string) => void;
   onSubmit: (content: ContentBlock[]) => Promise<void>;
   /** Takes `/btw` messages, which never become part of the conversation. */
-  onSideQuestion?: (question: string) => void;
+  onSideQuestion?: (question: string) => boolean;
   onStop?: () => void;
   queue?: QueuedMessage[];
   onCancelQueued?: (queueId: string) => void;
@@ -574,8 +574,7 @@ export function Composer(props: ComposerProps) {
       void actions.sendDraft(props.draftKey, props.onSubmit);
       return;
     }
-    actions.updateDraft(props.draftKey, () => emptyDraft);
-    props.onSideQuestion?.(question);
+    if (props.onSideQuestion?.(question)) actions.updateDraft(props.draftKey, () => emptyDraft);
   };
 
   const { primary, extra } = useMemo(() => partitionOptions(props.options), [props.options]);

@@ -4,12 +4,13 @@
 
 **Vedex 是我基于 [Verre](https://github.com/EveningStudy/verre) 做的 Windows 个人魔改版。** 感谢 EveningStudy 和 Verre 的贡献者。我平时主要用 Codex 和 DeepSeek Harness（DSH），希望在同一个项目里方便地切换两者，也希望有个更轻量的 Codex Desktop 替代工具。
 
-当前版本 **0.8.6 R41**。Vedex 基于 [Verre v0.8.6](https://github.com/EveningStudy/verre/tree/v0.8.6)，并选用了 [v0.8.7](https://github.com/EveningStudy/verre/releases/tag/v0.8.7) 的部分修改。R41 是 Vedex 的修订号。
+当前版本 **0.8.6 R42**。Vedex 基于 [Verre v0.8.6](https://github.com/EveningStudy/verre/tree/v0.8.6)，并选用了 [v0.8.7](https://github.com/EveningStudy/verre/releases/tag/v0.8.7) 的部分修改。R42 是 Vedex 的修订号。
 
-使用 `Vedex-0.8.6-R41-portable-x64.zip` 升级时，先从托盘退出旧版，再解压到原目录，保留已有的可选宿主目录。启动后打开 **设置 → 关于**，确认版本为 **0.8.6 R41**。早期 R35 和 R36 构建曾误显示 R34。
+使用 `Vedex-0.8.6-R42-portable-x64.zip` 升级时，先从托盘退出旧版，再解压到原目录，保留已有的可选宿主目录。启动后打开 **设置 → 关于**，确认版本为 **0.8.6 R42**。早期 R35 和 R36 构建曾误显示 R34。
 
 ## 最近更新
 
+- **R42 · 旁问与退出**　每个会话同时只处理一个旁问。重复提交会保留输入，失败时仅在旁问输入框为空时恢复原问题。正常退出会先等待草稿和偏好设置写入，再关闭核心服务和历史索引任务。
 - **R41 · 后台资源占用**　保留最多 16 个闲置会话。对离开视图满一分钟、可从磁盘恢复的只读历史，按消息估算大小共享 32 MiB 缓存，超出时优先释放较大的会话。文件监听器改为共享，Windows 核心进程定期请求归还空闲堆内存。
 - **R40 · Neon 写作性能**　关闭写作窗口的背景模糊，展开预览时才生成完整文本。输入即时保留在当前任务中，字数单独刷新。
 - **R39 · 独立写作**　点击侧栏笔形按钮即可输入或粘贴原文，也可导入选区或整篇草稿。手动输入的新稿可复制，只有导入的内容可确认替换。Codex MCP 自动审批通过时不再误报需要输入。
