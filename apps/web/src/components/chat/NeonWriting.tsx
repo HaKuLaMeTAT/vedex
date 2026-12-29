@@ -20,17 +20,15 @@ export function NeonButton() {
   const desktop = getDesktopChrome();
   if (!enabled || !desktop.embeddedCore || desktop.platform !== "windows") return null;
   const capture = () => editor?.capture() ?? { key: "", text: "", start: 0, end: 0, version: Symbol() };
-  const reason = editor?.blocked() ? "neon.readonly" : !source(capture()).trim() ? "neon.empty" : undefined;
   const open = () => {
-    const snapshot = capture();
-    const old = jobs.find(j => j.store.getState().snapshot.key === snapshot.key);
-    if (old || reason || jobs.length >= 16) useWriting.setState({ active: old ?? jobs[0] });
-    else startWriting(snapshot);
+    const old = useWriting.getState().minimized ?? jobs.at(-1);
+    if (old) useWriting.setState({ active: old });
+    else startWriting();
   };
   return <>
-    <Tip label={t(!jobs.length && reason ? reason : "neon.title")}>
-      <button type="button" aria-label={t("neon.title")} aria-disabled={!jobs.length && !!reason}
-        onClick={open} className="relative inline-flex size-8 shrink-0 items-center justify-center rounded-(--control-radius) text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-50">
+    <Tip label={t("neon.title")}>
+      <button type="button" aria-label={t("neon.title")}
+        onClick={open} className="relative inline-flex size-8 shrink-0 items-center justify-center rounded-(--control-radius) text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring">
         <PenLineIcon className="size-4" />
         {!!jobs.length && <span className="absolute end-0 top-0 text-2xs">{jobs.length}</span>}
       </button>
@@ -51,18 +49,19 @@ function NeonWriting({ job, capture, area, disabled }: {
   const jobs = useWriting(s => s.jobs);
   const [copied, setCopied] = useState(false);
   const update = job.store.setState;
-  const original = source(snapshot);
+  const original = task.input;
+  const current = capture();
   const body = phase === "edit" ? prompt(t, original, task, previous) : task.body;
-  const selected = snapshot.start !== snapshot.end;
-  const hide = () => useWriting.setState({ active: undefined });
-  const available = () => !disabled && matches(snapshot, capture());
-  const stale = !available();
+  const selected = snapshot && snapshot.start !== snapshot.end;
+  const hide = () => useWriting.setState({ active: undefined, minimized: job });
+  const available = () => snapshot && !disabled && matches(snapshot, capture());
+  const stale = !!snapshot && !available();
   const diff = result ? changes(original, result) : [];
   const polling = phase === "queued" || phase === "pending" || phase === "reviewing";
   const canRecover = phase === "stopped" && task.id && task.template !== "polish" && (error === "failed" || error === "missing");
 
   function replace() {
-    if (!result || !available()) return;
+    if (!snapshot || !result || !available()) return;
     const input = area();
     hide();
     // Wait for the modal to release focus. Native insertion preserves WebView undo.
@@ -88,14 +87,31 @@ function NeonWriting({ job, capture, area, disabled }: {
       <DialogPopup className="max-h-[88dvh] max-w-3xl gap-3 p-4 text-sm sm:p-5">
         <div className="flex flex-wrap items-center gap-3 pe-7">
           <DialogTitle>{t("neon.title")}</DialogTitle>
-          <span className="text-xs text-muted-foreground">{t(selected ? "neon.selection" : "neon.draft")} · {original.length}</span>
+          <span className="text-xs text-muted-foreground">{t(!snapshot ? "neon.manual" : selected ? "neon.selection" : "neon.draft")} · {original.length}</span>
           {jobs.length > 1 && <select aria-label={t("neon.tasks")} className="max-w-48 rounded-md border bg-background p-1"
             value={jobs.indexOf(job)} onChange={e => useWriting.setState({ active: jobs[Number(e.target.value)] })}>
-            {jobs.map((j, i) => <option key={i} value={i}>{i + 1} · {source(j.store.getState().snapshot).slice(0, 16)}</option>)}
+            {jobs.map((j, i) => <option key={i} value={i}>{i + 1} · {j.store.getState().input.slice(0, 16)}</option>)}
           </select>}
+          <button type="button" className={button + " ms-auto"} disabled={jobs.length >= 16}
+            onClick={() => startWriting()}>{t("neon.new")}</button>
         </div>
         <div className="min-h-0 space-y-3 overflow-y-auto pe-1">
           {phase === "edit" && <>
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="neon-original">{t("neon.source")}</label>
+                {!previous && !original && !disabled && source(current).trim() &&
+                  <button type="button" className={button} onClick={() => {
+                    const imported = capture();
+                    update({ snapshot: imported, input: source(imported) });
+                  }}>{t(current.start === current.end ? "neon.importDraft" : "neon.importSelection")}</button>}
+                {!previous && snapshot && <button type="button" className={button}
+                  onClick={() => update({ snapshot: undefined, input: "" })}>{t("neon.manual")}</button>}
+              </div>
+              <textarea id="neon-original" className={field + " min-h-28 leading-relaxed"} rows={6}
+                placeholder={t("neon.placeholder")} readOnly={!!snapshot || !!previous} value={original}
+                onChange={e => update({ input: e.target.value })} />
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <label>{t("neon.template")}
                 <select className={field} disabled={!!previous} value={task.template} onChange={e => update({ template: e.target.value as Task["template"] })}>
@@ -119,7 +135,10 @@ function NeonWriting({ job, capture, area, disabled }: {
             </div>
             {!!diff.length && <div className="wrap-anywhere text-amber-600 dark:text-amber-400">{t("neon.changes")} · {diff.join("  ")}</div>}
             {task.recovered && <p>{t("neon.unconfirmed")}</p>}
-          </> : body && <div>{t("neon.preview")}<div className={paper}>{body}</div></div>}
+          </> : body && original.trim() && <details open={phase !== "edit"}>
+            <summary className="cursor-pointer text-muted-foreground">{t("neon.preview")}</summary>
+            <div className={paper}>{body}</div>
+          </details>}
         </div>
         <div role="status" className="max-h-[22dvh] overflow-auto text-xs text-muted-foreground">
           {phase === "edit" && t("neon.warning")}
@@ -133,11 +152,9 @@ function NeonWriting({ job, capture, area, disabled }: {
         <div className="flex max-h-[30dvh] flex-wrap justify-end gap-2 overflow-auto">
           <button className={button} onClick={hide}>{t("neon.hide")}</button>
           {!polling && phase !== "submitting" && <button className={button} onClick={() => job.close()}>{t("neon.discard")}</button>}
-          {!polling && phase !== "submitting" && !disabled && source(capture()).trim() &&
-            <button className={button} onClick={() => { job.close(); startWriting(capture()); }}>{t(stale ? "neon.reset" : "neon.new")}</button>}
           {phase === "edit" && <>
             {previous && <button className={button} onClick={() => update({ phase: "result", result: previous })}>{t("neon.back")}</button>}
-            <button className={primary} disabled={stale || !body || body.length > 100000 || (!!previous && !task.notes.trim())}
+            <button className={primary} disabled={!original.trim() || !body || body.length > 100000 || (!!previous && !task.notes.trim())}
               onClick={() => void job.run(previous ? "continue" : "submit", body)}>{t("neon.send")}</button>
           </>}
           {(phase === "queued" || phase === "pending" || (error === "paused" && task.id)) &&
@@ -147,13 +164,13 @@ function NeonWriting({ job, capture, area, disabled }: {
             <button className={button} onClick={() => void job.run(task.id ? "status" : "probe")}>{t("neon.retry")}</button>
           </>}
           {phase === "result" && result && <>
-            {task.template !== "polish" && !stale && <button className={button} onClick={() => {
+            {task.template !== "polish" && <button className={button} onClick={() => {
               setCopied(false);
               update({ phase: "edit", previous: result, notes: "", error: undefined });
             }}>{t("neon.revise")}</button>}
             <button className={button} onClick={() => void navigator.clipboard.writeText(result).then(() => setCopied(true),
               () => update({ error: "copyError" }))}>{t(copied ? "neon.copied" : "neon.copy")}</button>
-            <button disabled={stale} className={primary} onClick={replace}>{t(selected ? "neon.apply" : "neon.replace")}</button>
+            {snapshot && <button disabled={stale} className={primary} onClick={replace}>{t(selected ? "neon.apply" : "neon.replace")}</button>}
           </>}
         </div>
       </DialogPopup>

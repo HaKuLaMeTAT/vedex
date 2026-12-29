@@ -48,10 +48,14 @@ it("keeps independent document results bound to their own task, then stops polli
     return {};
   });
   vi.stubGlobal("window", { __TAURI_INTERNALS__: { invoke } });
-  const jobs = ["a", "b"].map(key => new WritingJob({ ...snapshot, key }));
+  const jobs = [new WritingJob(snapshot), new WritingJob()] as const;
+  expect(jobs[1].store.getState()).toMatchObject({ phase: "edit", input: "" });
+  expect(jobs[1].store.getState().snapshot).toBeUndefined();
+  jobs[1].store.setState({ input: "b" });
   await Promise.all(jobs.map(job => {
     job.store.setState({ template: "document" });
-    return job.run("submit", job.store.getState().snapshot.key);
+    const { snapshot, input } = job.store.getState();
+    return job.run("submit", snapshot?.key ?? input);
   }));
   await vi.advanceTimersByTimeAsync(13000);
   expect(jobs.map(j => j.store.getState().result)).toEqual(["a", "b"]);

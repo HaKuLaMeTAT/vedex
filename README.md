@@ -4,12 +4,13 @@
 
 **Vedex is my personal Windows fork of [Verre](https://github.com/EveningStudy/verre).** I built it as a lightweight alternative to Codex Desktop so I could switch between Codex and DeepSeek Harness (DSH) in the same project. Thanks to EveningStudy and the Verre contributors for the original app.
 
-**0.8.6 R38** is based on [Verre v0.8.6](https://github.com/EveningStudy/verre/tree/v0.8.6) with selected changes from [v0.8.7](https://github.com/EveningStudy/verre/releases/tag/v0.8.7). R38 is the Vedex revision.
+**0.8.6 R39** is based on [Verre v0.8.6](https://github.com/EveningStudy/verre/tree/v0.8.6) with selected changes from [v0.8.7](https://github.com/EveningStudy/verre/releases/tag/v0.8.7). R39 is the Vedex revision.
 
-To upgrade, quit Vedex from the tray, extract `Vedex-0.8.6-R38-portable-x64.zip` into the existing folder and keep the optional host folders. Open **Settings → About** and confirm **0.8.6 R38**. Early R35 and R36 builds incorrectly displayed R34.
+To upgrade, quit Vedex from the tray, extract `Vedex-0.8.6-R39-portable-x64.zip` into the existing folder and keep the optional host folders. Open **Settings → About** and confirm **0.8.6 R39**. Early R35 and R36 builds incorrectly displayed R34.
 
 ## Recent changes
 
+- **R39 · Independent Neon drafts.** Open the sidebar pen to type or paste text, or import a selection or draft. Only imported text can replace chat content after confirmation. Auto-approved Codex MCP calls no longer prompt for input.
 - **R38 · Codex MCP permissions.** Allow a server for one attached session or remember its exact name across Vedex projects and restarts. This includes new, write and delete tools. Review or revoke server grants in **Settings → Threads → MCP permissions**. Native per-tool approvals remain separate.
 - **R37 · Neon writing.** On local Windows desktops, enable **Settings → Threads → Neon writing**, then use the sidebar pen on selected text or the entire draft. Review the full unredacted prompt before sending it to your personal Gemini account. Compare and replace manually. Requires Neon Bridge protocol 4 and the Chrome side panel. Set `NEON_BRIDGE_HOME` to the installed bridge directory before launch if needed.
 - **R36 · Windows and model selection.** Vedex restores the window position, size and maximized state. If the old display is gone, the window returns to the primary screen. Option lists open at the current choice. Long names wrap and show in full on hover. Common settings have Chinese labels, while model names stay as supplied.

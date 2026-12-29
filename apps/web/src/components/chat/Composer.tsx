@@ -245,7 +245,7 @@ export function Composer(props: ComposerProps) {
       area.removeEventListener("selectionchange", changed);
       area.removeEventListener("compositionstart", composition);
       area.removeEventListener("compositionend", composition);
-      if (useWriting.getState().editor === editor) useWriting.setState({ editor: undefined, active: undefined });
+      if (useWriting.getState().editor === editor) useWriting.setState({ editor: undefined });
     };
   }, [neon, props.draftKey, props.readOnly, draft]);
   const fileInputRef = useRef<HTMLInputElement>(null);

@@ -1347,6 +1347,15 @@ impl Thread {
                 None
             }
             SessionEvent::Status(status) => {
+                // Codex can signal a wait before a request arrives or after a server grant
+                // handled it. Only actionable items should trigger an input notification.
+                if status == ThreadStatus::AwaitingInput
+                    && state.summary.agent_id == "codex"
+                    && state.pending.is_empty()
+                    && state.questions.is_empty()
+                {
+                    return true;
+                }
                 state.status = status;
                 None
             }
@@ -4569,6 +4578,17 @@ mod tests {
         state.summary.live = true;
         let generation = state.generation;
         (Arc::new(Thread::new(core, state)), generation)
+    }
+
+    #[tokio::test]
+    async fn codex_wait_without_an_actionable_request_keeps_running() {
+        let (_root, core) = test_core();
+        let (thread, generation) = attached(&core);
+        thread.state.lock().unwrap().summary = new_summary("codex", "c1", "c1".into(), None);
+        thread.handle(generation, SessionEvent::Status(ThreadStatus::Running));
+        thread.handle(generation, SessionEvent::Status(ThreadStatus::AwaitingInput));
+        let state = thread.state.lock().unwrap();
+        assert_eq!(state.summary.status, ThreadStatus::Running);
     }
 
     #[tokio::test]

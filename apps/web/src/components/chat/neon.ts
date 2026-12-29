@@ -57,7 +57,8 @@ const errors = ["setup", "offline", "protocol", "paused", "busy", "full", "claim
 type Failure = typeof errors[number];
 type Phase = "checking" | "edit" | "submitting" | "pending" | "queued" | "reviewing" | "result" | "stopped";
 export interface Task extends Options {
-  snapshot: Snapshot;
+  snapshot?: Snapshot;
+  input: string;
   phase: Phase;
   error?: Failure;
   id?: string;
@@ -83,6 +84,7 @@ async function call(op: Operation, task: Task): Promise<Reply> {
 export const useWriting = create<{
   jobs: WritingJob[];
   active?: WritingJob;
+  minimized?: WritingJob;
   editor?: { area: HTMLTextAreaElement; capture: () => Snapshot; blocked: () => boolean };
 }>(() => ({ jobs: [] }));
 
@@ -91,13 +93,17 @@ export class WritingJob {
   private timer?: ReturnType<typeof setTimeout>;
   private busy = false;
 
-  constructor(snapshot: Snapshot) {
-    this.store = create<Task>(() => ({ snapshot, phase: "checking", template: "polish", style: "natural", notes: "" }));
+  constructor(snapshot?: Snapshot) {
+    this.store = create<Task>(() => ({ snapshot, input: snapshot ? source(snapshot) : "", phase: "edit", template: "polish", style: "natural", notes: "" }));
   }
 
   close() {
     clearTimeout(this.timer);
-    useWriting.setState(({ jobs }) => ({ active: undefined, jobs: jobs.filter(j => j !== this) }));
+    useWriting.setState(({ jobs, active, minimized }) => ({
+      active: active === this ? undefined : active,
+      minimized: minimized === this ? undefined : minimized,
+      jobs: jobs.filter(j => j !== this),
+    }));
   }
 
   async run(op: Exclude<Operation, "result">, body?: string) {
@@ -139,8 +145,7 @@ export class WritingJob {
   }
 }
 
-export function startWriting(snapshot: Snapshot) {
-  const job = new WritingJob(snapshot);
+export function startWriting() {
+  const job = new WritingJob();
   useWriting.setState(({ jobs }) => ({ jobs: [...jobs, job], active: job }));
-  void job.run("probe");
 }
