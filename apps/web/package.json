@@ -1,7 +1,7 @@
 {
   "name": "@verre/web",
   "version": "0.8.6",
-  "vedexRevision": "R42",
+  "vedexRevision": "R43",
   "private": true,
   "type": "module",
   "scripts": {

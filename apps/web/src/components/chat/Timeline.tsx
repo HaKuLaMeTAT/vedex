@@ -50,9 +50,10 @@ import { WorkLogRow } from "./WorkLog";
 import { subagentItems } from "./subagent";
 
 /** The window counts rendered rows, not items: a long run of tool calls folds into one row. */
-const INITIAL_ROWS = 60;
-const PAGE_ROWS = 40;
-const WINDOW_ROWS = INITIAL_ROWS + PAGE_ROWS;
+// 富文本首屏先挂载少量行，短消息再按实际高度补足。上翻时留出重叠区以固定阅读位置。
+const INITIAL_ROWS = 12;
+const PAGE_ROWS = 16;
+const WINDOW_ROWS = 60;
 const BOTTOM_SLACK = 48;
 const USER_INTENT_MS = 320;
 const TOUCH_DRAG_PX = 10;
@@ -991,7 +992,8 @@ function ScrollingTimeline({
   const segmentsRef = useRef(segments);
   segmentsRef.current = segments;
   const anchoredRow = startOrdinal === null ? -1 : segments.findIndex((entry) => last(entry).ordinal >= startOrdinal);
-  const tailStart = Math.max(0, segments.length - INITIAL_ROWS);
+  const [tailRows, setTailRows] = useState(INITIAL_ROWS);
+  const tailStart = Math.max(0, segments.length - tailRows);
   const firstRow =
     anchoredRow < 0
       ? tailStart
@@ -1108,7 +1110,7 @@ function ScrollingTimeline({
     if (!after) return;
     const current = buildRows(after.items, !after.history && isRunningStatus(after.summary.status), dockRequests).segments;
     const curFirst = startOrdinalRef.current === null
-      ? Math.max(0, current.length - INITIAL_ROWS)
+      ? Math.max(0, current.length - tailRows)
       : Math.max(0, current.findIndex((entry) => last(entry).ordinal >= startOrdinalRef.current!));
     if (curFirst + WINDOW_ROWS < current.length) {
       const target = Math.min(curFirst + PAGE_ROWS, current.length - WINDOW_ROWS);
@@ -1121,7 +1123,7 @@ function ScrollingTimeline({
       const next = current[nextFirst];
       if (next && nextFirst > curFirst) moveWindow(first(next).ordinal, anchor);
     }
-  }, [threadId, dockRequests, moveWindow]);
+  }, [threadId, dockRequests, moveWindow, tailRows]);
 
   const revealNewer = useCallback(() => {
     const scroller = scrollerRef.current;
@@ -1240,9 +1242,17 @@ function ScrollingTimeline({
 
   const prefillLatest = useCallback(async (scroller: HTMLDivElement) => {
     const current = timelineThread(useStore.getState().open[threadId]);
-    if (!current || current.history || !current.hasMore || current.loadingOlder || current.loadingNewer ||
-        firstRowRef.current > 0 || userUpUntilRef.current || userDownUntilRef.current ||
+    if (!current || current.history || current.loadingOlder || current.loadingNewer ||
+        userUpUntilRef.current || userDownUntilRef.current ||
         !shouldPrefillLatest(scroller, latestPrefillPagesRef.current)) return;
+    // 优先显示已到达的历史，不为填满窗口重复请求磁盘或消耗远端分页次数。
+    if (firstRowRef.current > 0) {
+      if (startOrdinalRef.current === null && tailRows < WINDOW_ROWS) {
+        setTailRows(Math.min(WINDOW_ROWS, tailRows + INITIAL_ROWS));
+      }
+      return;
+    }
+    if (!current.hasMore) return;
     latestPrefillPagesRef.current += 1;
     loadingOlderRef.current = true;
     const before = current.items[0]?.ordinal;
@@ -1257,7 +1267,7 @@ function ScrollingTimeline({
     if (fetched !== "loaded" || after?.items[0]?.ordinal === before) {
       latestPrefillPagesRef.current = MAX_LATEST_PREFILL_PAGES;
     }
-  }, [threadId]);
+  }, [threadId, tailRows]);
 
   /** Loads older history before the reader reaches the top, and again after each page while the
    * top is still within reach: a page of folded tool calls can be only a few pixels tall. Stops

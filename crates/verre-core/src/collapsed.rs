@@ -19,7 +19,7 @@ pub(crate) fn collapses(tool: &ToolCall, body_bytes: usize) -> bool {
         )
 }
 
-pub(crate) fn collapse(tool: &mut ToolCall) {
+pub(crate) fn summary(tool: &ToolCall) -> ToolCall {
     let files = tool
         .content
         .iter()
@@ -54,13 +54,22 @@ pub(crate) fn collapse(tool: &mut ToolCall) {
         .and_then(|output| output.get("subagentItems"))
         .and_then(|items| items.as_array())
         .is_some_and(|items| !items.is_empty());
-    tool.input = None;
-    tool.output = None;
-    tool.content = vec![ToolContent::Omitted {
-        files,
-        exit_code,
-        subagent,
-    }];
+    ToolCall {
+        call_id: tool.call_id.clone(),
+        kind: tool.kind,
+        name: tool.name.clone(),
+        title: tool.title.clone(),
+        status: tool.status,
+        input: None,
+        output: None,
+        content: vec![ToolContent::Omitted {
+            files,
+            exit_code,
+            subagent,
+        }],
+        locations: tool.locations.clone(),
+        child_thread_ids: tool.child_thread_ids.clone(),
+    }
 }
 
 /// Counts what `diffLines.ts` shows, so a row reads the same before and after its
@@ -174,7 +183,7 @@ mod tests {
 
     #[test]
     fn a_collapsed_call_keeps_what_its_row_shows() {
-        let mut tool = ToolCall {
+        let tool = ToolCall {
             call_id: "c".into(),
             kind: ToolKind::Execute,
             name: Some("Bash".into()),
@@ -201,7 +210,7 @@ mod tests {
         };
         assert!(!collapses(&tool, INLINE_TOOL_BYTES));
         assert!(collapses(&tool, INLINE_TOOL_BYTES + 1));
-        collapse(&mut tool);
+        let mut tool = summary(&tool);
         assert_eq!((&tool.input, &tool.output), (&None, &None));
         assert_eq!(tool.child_thread_ids, ["codex:child"]);
         assert_eq!(

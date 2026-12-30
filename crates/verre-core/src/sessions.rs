@@ -21,7 +21,8 @@ use crate::{
 
 mod mcp;
 
-const DORMANT_BYTES: usize = 32 * 1024 * 1024;
+const DORMANT_BYTES: usize = 16 * 1024 * 1024;
+const BURST_BYTES: usize = 2 * DORMANT_BYTES;
 const DORMANT_GRACE: Duration = Duration::from_secs(60);
 const DORMANT_THREADS: usize = 16;
 const RETAINED_EVENTS: usize = 256;
@@ -207,11 +208,22 @@ impl Sessions {
         for (_, id, _) in dormant.drain(..evict) {
             threads.remove(&id);
         }
-        // Those still within the grace period neither count nor go: one just left that is too
-        // large to keep would otherwise push out the small ones first.
+        // 短时间连续浏览也限制可重读历史的总量，优先保留刚切走的会话。
+        // 宽限期内的小会话不参与下面的长期预算，活跃、待写和无法从磁盘恢复的记录均不计入。
+        let mut remaining = BURST_BYTES;
         let mut settled: Vec<_> = dormant
             .into_iter()
-            .filter_map(|(_, id, size)| size.map(|(since, bytes)| (bytes, since, id)))
+            .rev()
+            .filter_map(|(_, id, size)| {
+                let (since, bytes) = size?;
+                // 放不下的大历史不占用剩余空间，较小的历史仍有机会命中。
+                if bytes > remaining {
+                    threads.remove(&id);
+                    return None;
+                }
+                remaining -= bytes;
+                Some((bytes, since, id))
+            })
             .filter(|(_, since, _)| now.duration_since(*since) >= DORMANT_GRACE)
             .collect();
         settled.sort_unstable_by_key(|(bytes, ..)| std::cmp::Reverse(*bytes));
@@ -1095,7 +1107,7 @@ impl Thread {
         };
         drop(state);
         if collapsed {
-            collapse_items(&mut opened.items);
+            collapse_diffs(&mut opened.items);
         }
         opened
     }
@@ -1120,7 +1132,7 @@ impl Thread {
     ) -> ThreadItemsResult {
         let mut page = self.page(before, after, limit, collapsed);
         if collapsed {
-            collapse_items(&mut page.items);
+            collapse_diffs(&mut page.items);
         }
         page
     }
@@ -1149,7 +1161,7 @@ impl Thread {
                 stop += 1;
             }
             return ThreadItemsResult {
-                items: state.items[start..stop].to_vec(),
+                items: page_items(&state.items[start..stop], collapsed),
                 has_more: stop < end,
             };
         }
@@ -2803,7 +2815,7 @@ impl Timeline {
             start = next;
         }
         ThreadItemsResult {
-            items: self.items[start..end].to_vec(),
+            items: page_items(&self.items[start..end], collapsed),
             has_more: start > 0,
         }
     }
@@ -3776,12 +3788,41 @@ fn new_summary(
     summary
 }
 
-fn collapse_items(items: &mut [Item]) {
+// 终端输出和工具 JSON 可能远大于整页的字节预算。能省略时只复制摘要，原文留给 full_item。
+fn page_items(items: &[Item], collapsed: bool) -> Vec<Item> {
+    if !collapsed {
+        return items.to_vec();
+    }
+    items
+        .iter()
+        .map(|item| {
+            if let ItemKind::ToolCall(tool) = &item.kind {
+                let bytes = estimated_item_bytes(item, collapsed::INLINE_TOOL_BYTES);
+                // 差异统计有额外计算成本，仍在释放会话锁之后处理。
+                if collapsed::collapses(tool, bytes)
+                    && !tool.content.iter().any(|c| matches!(c, ToolContent::Diff { .. }))
+                {
+                    return Item {
+                        id: item.id.clone(),
+                        ordinal: item.ordinal,
+                        ts: item.ts,
+                        turn_id: item.turn_id.clone(),
+                        kind: ItemKind::ToolCall(collapsed::summary(tool)),
+                    };
+                }
+            }
+            item.clone()
+        })
+        .collect()
+}
+
+fn collapse_diffs(items: &mut [Item]) {
     for item in items {
-        let bytes = estimated_item_bytes(item, collapsed::INLINE_TOOL_BYTES);
-        if let ItemKind::ToolCall(tool) = &mut item.kind {
-            if collapsed::collapses(tool, bytes) {
-                collapsed::collapse(tool);
+        if let ItemKind::ToolCall(tool) = &item.kind {
+            if tool.content.iter().any(|c| matches!(c, ToolContent::Diff { .. }))
+                && collapsed::collapses(tool, estimated_item_bytes(item, collapsed::INLINE_TOOL_BYTES))
+            {
+                item.kind = ItemKind::ToolCall(collapsed::summary(tool));
             }
         }
     }
@@ -4031,6 +4072,25 @@ mod tests {
         core.sessions.maintenance(None).await;
         tokio::time::advance(DORMANT_GRACE * 2).await;
         core.sessions.maintenance(None).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn rapid_browsing_bounds_disk_history_before_grace_expires() {
+        let (_root, core) = test_core();
+        let held = viewed(&core, "held", BURST_BYTES);
+        let size = BURST_BYTES / 3 + 1;
+        for id in ["a", "b", "c"] {
+            drop(viewed(&core, id, size));
+        }
+        core.sessions.maintenance(None).await;
+        assert!(core.sessions.get("codex:a").is_none());
+        assert!(core.sessions.get("codex:b").is_some());
+        assert!(core.sessions.get("codex:c").is_some());
+        assert!(Arc::ptr_eq(&core.sessions.get("codex:held").unwrap(), &held));
+        drop(viewed(&core, "oversized", BURST_BYTES + 1));
+        core.sessions.maintenance(None).await;
+        assert!(core.sessions.get("codex:oversized").is_none());
+        assert!(core.sessions.get("codex:c").is_some());
     }
 
     #[tokio::test(start_paused = true)]
@@ -4671,6 +4731,15 @@ mod tests {
                 }),
             });
         }
+        // 混合差异和终端输出需在解锁后计算统计，且不能影响原始内容。
+        if let ItemKind::ToolCall(tool) = &mut state.items[0].kind {
+            tool.content.push(ToolContent::Diff {
+                path: "a.rs".into(),
+                old_text: Some("old".into()),
+                new_text: Some("new".into()),
+                unified: None,
+            });
+        }
         let thread = Thread::new(&core, state);
         let omitted = |item: &Item| {
             matches!(&item.kind, ItemKind::ToolCall(tool)
@@ -4679,6 +4748,11 @@ mod tests {
 
         let opened = thread.snapshot(Some(200), true);
         assert_eq!(opened.items.len(), 60);
+        assert!(matches!(&opened.items[0].kind, ItemKind::ToolCall(tool)
+            if matches!(&tool.content[..], [ToolContent::Omitted { files, .. }]
+                if files.len() == 1 && files[0].additions == 1 && files[0].deletions == 1)));
+        assert!(matches!(&thread.full_item("t1").unwrap().kind, ItemKind::ToolCall(tool)
+            if matches!(&tool.content[..], [ToolContent::Terminal { .. }, ToolContent::Diff { .. }])));
         assert!(!opened.has_more);
         assert!(opened.items[..58].iter().all(omitted));
         assert!(!opened.items[58..].iter().any(omitted));

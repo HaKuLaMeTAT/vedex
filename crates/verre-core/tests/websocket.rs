@@ -72,7 +72,13 @@ fn main() {
         "VERRE_TEST_LAN_ADDRESS",
         "Wi-Fi=127.0.0.1,Tailscale=100.122.170.93",
     );
-    let cwd = path.join("workspace");
+    let browser = std::env::args().nth(1).as_deref() == Some("--browser-fixture");
+    // 自定义 TEMP 目录未必名为 Temp，显式构造测试侧栏中的临时项目。
+    let cwd = if browser {
+        path.join("temp").join("workspace")
+    } else {
+        path.join("workspace")
+    };
     fs::create_dir_all(&cwd).unwrap();
     fs::write(cwd.join(".gitignore"), "ignored.rs\n").unwrap();
     fs::write(cwd.join("file.rs"), "sentinel").unwrap();
@@ -81,7 +87,6 @@ fn main() {
         fs::create_dir(path.join(agent_dir)).unwrap();
         fs::write(path.join(agent_dir).join("sentinel"), agent_dir).unwrap();
     }
-    let browser = std::env::args().nth(1).as_deref() == Some("--browser-fixture");
     // The browser smoke scrolls a history longer than one page back to its first item.
     let transcript = if browser {
         let mut transcript: String = (1..=450)
@@ -93,11 +98,12 @@ fn main() {
             <script type="application/json" data-viz-chart>{"charts":[
               {"title":"Score by level","columns":["level","score","prior"],"rows":[["Low",0.4,0.5],["High",0.62,null]],"spec":{"type":"line","x":"level","y":["score","prior"],"valueFormat":{"style":"percent"}}},
               {"title":"Samples","rows":[{"mode":"A","count":2},{"mode":"B","count":4}],"spec":{"type":"bar","x":"mode","y":"count"}}
-            ]}</script><script>window.untrusted=true</script>"#,
+            ]}</script>"#,
         )
         .unwrap();
         fs::write(
             cwd.join("other.html"),
+            // 纯图表走原生视图，含脚本的页面单独验证沙箱隔离。
             "<script>window.untrusted=true</script>",
         )
         .unwrap();
@@ -185,9 +191,10 @@ async fn browser_fixture(path: &Path, cwd: &Path) {
     let authenticated = fake.authenticated.clone();
     let home = Home::open(path.join(".verre"), path.to_owned()).unwrap();
     let registry = Registry::new([fake as Arc<dyn Agent>]).unwrap();
-    let server = Server::bind(Core::new(home, registry), Some(0))
-        .await
-        .unwrap();
+    let core = Core::new(home, registry);
+    // Fake 没有常驻进程，后台观察器不会主动启动它来读取这批历史会话。
+    core.refresh_history().await;
+    let server = Server::bind(core, Some(0)).await.unwrap();
     println!("{}", server.local_url());
     std::io::stdout().flush().unwrap();
     server

@@ -468,11 +468,11 @@ try {
   await textOnScreen("Score by level");
   await textOnScreen("Relative count");
   await textOnScreen("62%");
-  await textOnScreen("Only files in this conversation");
-  await textOnScreen("Could not load this file.");
-  await textOnScreen("This visualization can’t be previewed offline");
-  assert.equal(await evaluate(`document.body.innerText.split("Could not load this file.").length - 1`), 1, "malformed chart JSON must not show load failure");
-  assert.equal(await evaluate(`document.body.innerText.split("This visualization can’t be previewed offline").length - 1`), 2, "both non-chart HTML and malformed JSON fall back cleanly");
+  const unavailable = "Preview unavailable. Check the file, its size and its location in this workspace or conversation.";
+  await waitFor(() => evaluate(`document.body.innerText.split(${JSON.stringify(unavailable)}).length === 3`), "outside and missing previews rejected");
+  for (const name of ["other.html", "broken.html"]) {
+    await waitFor(() => evaluate(`Boolean(document.querySelector('iframe[title="${name}"][sandbox="allow-scripts"]'))`), "isolated HTML preview for " + name);
+  }
   assert.equal(await evaluate(`document.querySelectorAll('figure[data-chart="line"] circle').length`), 3, "missing measurements stay missing");
   assert.equal(await evaluate(`document.querySelectorAll('figure[data-chart="bar"] rect').length`), 3);
   assert.equal(await evaluate(`document.querySelectorAll("[data-chart]").length`), 3, "inline code must stay literal");
@@ -481,48 +481,52 @@ try {
   await evaluate(`document.querySelector('[data-chart="line"] svg').focus()`);
   await press("Home", 36);
   await textOnScreen("40%");
-  await click("button", "View full image");
-  await waitFor(() => evaluate(`document.querySelectorAll('[role="dialog"] [data-chart]').length === 2`), "expanded chart comparison");
+  await click('dialog:has([data-chart="line"]) button', "View full image");
+  await waitFor(() => evaluate(`document.querySelectorAll("dialog:modal [data-chart]").length === 2`), "expanded chart comparison");
   await press("Escape", 27);
-  await waitFor(() => evaluate(`!document.querySelector('[role="dialog"]')`), "closed chart comparison");
+  await waitFor(() => evaluate(`!document.querySelector("dialog:modal")`), "closed chart comparison");
+  const renderedRows = () => evaluate(`document.querySelectorAll("main [data-row-id]").length`);
+  // 末屏包含图表，按实测高度补行，回到底部后应恢复同一窗口。
+  const latestRows = await renderedRows();
+  assert(latestRows >= 12 && latestRows < 60, "the rich tail loads only the rows needed for reading");
   const timeline = await evaluate(`(() => {
     const box = document.querySelector("[data-item-id]").closest(".overflow-y-auto").getBoundingClientRect();
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   })()`);
-  const historyStart = `[...document.querySelectorAll("[data-item-id]")].some((node) => node.innerText.trim() === "History item 1")`;
+  const historyStart = `[...document.querySelectorAll("[data-item-id] [data-find-text]")].some((node) => node.innerText.trim() === "History item 1")`;
   for (let wheel = 0; wheel < 120 && !(await evaluate(historyStart)); wheel++) {
     await send("Input.dispatchMouseEvent", { type: "mouseWheel", ...timeline, deltaX: 0, deltaY: -900 });
     await delay(40);
   }
   await waitFor(() => evaluate(historyStart), "scrolling up reaches the first item without the load button");
   assert.equal(await evaluate(`[...document.querySelectorAll("button")].some((node) => node.innerText.includes("Load older messages"))`), false);
-  const renderedRows = () => evaluate(`document.querySelectorAll("main [data-row-id]").length`);
-  assert(await renderedRows() <= 100, "the earliest page must not render the entire conversation");
+  assert(await renderedRows() <= 60, "the earliest page must not render the entire conversation");
   assert.equal(await evaluate(`document.body.innerText.includes("History line 450")`), false);
   const historyEnd = `document.body.innerText.includes("History line 450")`;
   for (let wheel = 0; wheel < 120 && !(await evaluate(historyEnd)); wheel++) {
     await send("Input.dispatchMouseEvent", { type: "mouseWheel", ...timeline, deltaX: 0, deltaY: 900 });
     await delay(40);
-    assert(await renderedRows() <= 100, "scrolling forward keeps the rendered window bounded");
+    assert(await renderedRows() <= 60, "scrolling forward keeps the rendered window bounded");
   }
   await textOnScreen("History line 450");
-  // Advance to the final 100-row window while staying above BOTTOM_SLACK, then test entering
+  // Advance to the final 60-row window while staying above BOTTOM_SLACK, then test entering
   // follow inside BOTTOM_SLACK (3-47px above end) and settling to exact bottom.
-  for (let step = 0; step < 5 && !(await evaluate(`document.body.innerText.includes("Relative count")`)); step++) {
-    await evaluate(`(() => { const el = document.querySelector("[data-item-id]").closest(".overflow-y-auto"); el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight - 160); })()`);
-    await delay(100);
-  }
-  await textOnScreen("Relative count");
-  assert.equal(await renderedRows(), 100, "tail window stays at 100 rows before exact-bottom follow");
+  // 隔离预览会异步撑高消息。让最后一个图表进入视口，同时与底部保持超过 48px 的距离。
+  await waitFor(() => evaluate(`(() => {
+    const el = document.querySelector("[data-item-id]").closest(".overflow-y-auto");
+    el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight - 64);
+    return el.innerText.includes("Relative count");
+  })()`), "last chart in the tail window");
+  assert.equal(await renderedRows(), 60, "tail window stays at 60 rows before exact-bottom follow");
   await evaluate(`(() => { const el = document.querySelector("[data-item-id]").closest(".overflow-y-auto"); el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight - 24); })()`);
   await delay(50);
   await send("Input.dispatchMouseEvent", { type: "mouseWheel", ...timeline, deltaX: 0, deltaY: 8 });
   await waitFor(() => evaluate(`![...document.querySelectorAll("button")].some((b) => b.innerText.includes("Jump to latest"))`), "re-entered follow inside bottom slack");
   await send("Input.dispatchMouseEvent", { type: "mouseWheel", ...timeline, deltaX: 0, deltaY: 120 });
-  await waitFor(async () => await renderedRows() === 60, "settling at exact bottom trims the window cleanly");
+  await waitFor(async () => await renderedRows() === latestRows, "settling at exact bottom trims the window cleanly");
   await send("Input.dispatchMouseEvent", { type: "mouseWheel", ...timeline, deltaX: 0, deltaY: -400 });
   await click("button", "Jump to latest");
-  await waitFor(async () => await renderedRows() === 60, "jumping to the latest page trims the window");
+  await waitFor(async () => await renderedRows() === latestRows, "jumping to the latest page trims the window");
   await textOnScreen("Score by level");
   await send("Page.navigate", { url: new URL("/t/fake%3Alive?lang=en", endpoint).href });
   await textOnScreen("Resume after releasing");

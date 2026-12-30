@@ -490,6 +490,8 @@ function upsertItem(items: Item[], item: Item) {
 
 /** Items per history request. Tool bodies stay behind (`collapsed`), so a page is small. */
 const HISTORY_PAGE = 500;
+// 静止会话只取首屏和邻近历史，活动会话、重连和强制刷新保留原先的上下文范围。
+const INITIAL_HISTORY = 96;
 /** Loaded items per thread. Past the limit older pages open a detached window over history. */
 const MAX_LOADED = 4000;
 const MAX_WINDOW = MAX_LOADED - HISTORY_PAGE;
@@ -1867,7 +1869,10 @@ export const actions = {
         }
       }
       const previous = recovering ? get().open[threadId] : undefined;
-      const limit = Math.min(2000, Math.max(200, previous?.items.length ?? 0));
+      const summary = get().threads[threadId];
+      const limit = !force && !recovering && summary && !needsThreadAttention(summary) && !summary.openQuestion
+        ? INITIAL_HISTORY
+        : Math.min(2000, Math.max(200, previous?.items.length ?? 0));
       let result = await client().request("threads.open", { threadId, limit, collapsed: true });
       if (previous?.items.length && !result.items.length && generations.get(threadId) === generation) {
         // A restarted core may acknowledge the subscription before history is ready.
