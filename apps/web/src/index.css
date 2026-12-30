@@ -224,17 +224,17 @@
 
   @variant dark {
     color-scheme: dark;
-    --background: #000;
-    --surface-raised: color-mix(in srgb, var(--color-neutral-950) 97%, var(--color-white));
+    --background: #161719;
+    --surface-raised: color-mix(in srgb, var(--background) 95%, var(--color-white));
     --foreground: var(--color-neutral-100);
-    --card: color-mix(in srgb, var(--color-neutral-950) 97%, var(--color-white));
+    --card: color-mix(in srgb, var(--background) 95%, var(--color-white));
     --card-foreground: var(--color-neutral-100);
-    --popover: color-mix(in srgb, var(--color-neutral-950) 97%, var(--color-white));
+    --popover: color-mix(in srgb, var(--background) 95%, var(--color-white));
     --popover-foreground: var(--color-neutral-100);
     --primary: oklch(0.571 0.21 264);
     --secondary: rgb(255 255 255 / 3%);
     --secondary-foreground: var(--color-neutral-100);
-    --muted: rgb(255 255 255 / 3%);
+    --muted: rgb(255 255 255 / 5%);
     --muted-foreground: var(--color-neutral-400);
     --secondary-label: #8f8f8f;
     --accent: rgb(255 255 255 / 6%);
@@ -243,8 +243,8 @@
     --error: color-mix(in srgb, var(--color-red-500) 90%, var(--color-white));
     --error-foreground: var(--color-red-400);
     --error-surface: color-mix(in srgb, var(--error) 16%, transparent);
-    --border: rgb(255 255 255 / 8%);
-    --input: rgb(255 255 255 / 11%);
+    --border: rgb(255 255 255 / 12%);
+    --input: rgb(255 255 255 / 17%);
     --info-foreground: var(--color-blue-400);
     --success-foreground: var(--color-emerald-400);
     --warning-foreground: var(--color-amber-400);
@@ -274,25 +274,38 @@
   border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
 }
 
-@utility dialog-glass {
-  background: color-mix(in srgb, var(--background) 92%, transparent);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
-  border-color: color-mix(in srgb, var(--foreground) 10%, transparent);
-  box-shadow: 0 24px 64px -24px rgb(0 0 0 / 45%);
-
+/* 工具窗口共用主题表面。避免在长会话上叠加全屏模糊。 */
+@utility dialog-surface {
+  background-color: var(--popover);
+  border-color: var(--border);
+  box-shadow: 0 18px 64px -18px rgb(0 0 0 / 30%), 0 2px 8px rgb(0 0 0 / 5%);
   @variant dark {
-    border-color: color-mix(in srgb, var(--color-white) 8%, transparent);
-    box-shadow:
-      inset 0 1px rgb(255 255 255 / 4%),
-      0 24px 72px -20px rgb(0 0 0 / 90%);
+    box-shadow: inset 0 1px rgb(255 255 255 / 5%), 0 24px 72px -16px rgb(0 0 0 / 65%);
   }
 }
 
 @utility dialog-backdrop {
-  background: color-mix(in srgb, var(--background) 60%, transparent);
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
+  background: rgb(16 18 24 / 22%);
+  @variant dark {
+    background: rgb(0 0 0 / 48%);
+  }
+}
+
+@utility tool-field {
+  @apply mt-1.5 block w-full min-w-0 rounded-xl border border-input bg-background px-3 py-2 text-sm font-normal text-foreground outline-none transition-colors;
+  &:focus {
+    @apply border-ring ring-2 ring-ring/20;
+  }
+  &:disabled {
+    @apply cursor-not-allowed opacity-60;
+  }
+}
+
+@utility tool-heading {
+  @apply flex shrink-0 items-center gap-3 border-b bg-muted px-4 py-3 pe-12 sm:px-5 sm:pe-12;
+  & > svg {
+    @apply size-9 shrink-0 rounded-xl border bg-card p-2 text-foreground;
+  }
 }
 
 @keyframes live-tool-shine {

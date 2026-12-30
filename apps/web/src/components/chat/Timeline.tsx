@@ -15,7 +15,7 @@ import { Spinner } from "../ui/primitives";
 import { focusComposer } from "./Composer";
 import { isNativeForkTurnId, resolveMessageEditActions } from "./historyEdit";
 import { AnswerContext, ThreadCwdContext, UnobservedCallsContext } from "./threadContext";
-import { AnswerFooter, AnswerHeading, AgentMessage, NoticeRow, PlanCard, Reasoning, RequestItem, ToolCallRow, TurnEnd, UserMessage } from "./Items";
+import { AnswerFooter, AnswerTime, AgentMessage, NoticeRow, PlanCard, Reasoning, RequestItem, ToolCallRow, TurnEnd, UserMessage } from "./Items";
 import { OutgoingMessage } from "./OutgoingMessage";
 import { SelectionActions } from "./SelectionActions";
 import { answerMarkdown } from "./math";
@@ -639,7 +639,7 @@ const TimelineRows = memo(function TimelineRows({ rows, model, items, threadId, 
               : undefined;
           return (
             <div key={item.id} data-item-id={item.id} data-row-id={item.id} className={spacing(segments[index - 1], current)}>
-              {item.type === "agent_message" && !continuesAnswer ? <AnswerHeading threadId={threadId} ts={item.ts} /> : null}
+              {item.type === "agent_message" && !continuesAnswer ? <AnswerTime ts={item.ts} /> : null}
               <ItemView
                 item={item}
                 threadId={threadId}

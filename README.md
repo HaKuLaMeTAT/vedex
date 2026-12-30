@@ -1,107 +1,67 @@
 # Vedex
 
-[简体中文](docs/readme/README.zh-CN.md) · [Build for Windows](docs/windows-r3.md) · [Original Verre project](https://github.com/EveningStudy/verre)
+[简体中文](docs/readme/README.zh-CN.md) · [Windows build guide](docs/windows-r3.md) · [Upstream Verre](https://github.com/EveningStudy/verre)
 
-**Vedex is my personal Windows fork of [Verre](https://github.com/EveningStudy/verre).** I built it as a lightweight alternative to Codex Desktop so I could switch between Codex and DeepSeek Harness (DSH) in the same project. Thanks to EveningStudy and the Verre contributors for the original app.
+Vedex is a Windows desktop client for Codex and DeepSeek Harness (DSH). Keep conversations from both agents in one project, revisit history, edit drafts and schedule recurring work. Vedex uses the agents installed on your computer and their existing sign-ins. Each provider handles its own model requests.
 
-**0.8.6 R42** is based on [Verre v0.8.6](https://github.com/EveningStudy/verre/tree/v0.8.6) with selected changes from [v0.8.7](https://github.com/EveningStudy/verre/releases/tag/v0.8.7). R42 is the Vedex revision.
+**Version 1.0.0** starts Vedex’s independent release series. Earlier R numbers identify historical builds.
 
-To upgrade, quit Vedex from the tray, extract `Vedex-0.8.6-R42-portable-x64.zip` into the existing folder and keep the optional host folders. Open **Settings → About** and confirm **0.8.6 R42**. Early R35 and R36 builds incorrectly displayed R34.
+## Install or upgrade
 
-## Recent changes
+1. Install the WebView2 runtime on Windows x64. Set up and sign in to Codex CLI or DSH locally.
+2. Extract `Vedex-1.0.0-portable-x64.zip` to a writable folder and run `Vedex.exe`. Check **Settings → Agents** to confirm that your agent is available.
+3. Open **Settings → About** and verify that the version reads `1.0.0`.
 
-- **R42 · Side questions and shutdown.** Only one side question can run per thread. A failed question returns to an empty side draft without overwriting newer text. Normal exit waits for draft and preference writes before stopping the core and its history workers.
-- **R41 · Background resource use.** Vedex keeps up to 16 idle conversations. After a minute, eligible disk-backed histories share a 32 MiB budget for estimated message size. The largest are evicted first. File watches now share one watcher, and the Windows core periodically asks the heap to return unused memory.
-- **R40 · Neon editing performance.** The writing window skips background blur and builds the full preview only when expanded. Edits are saved immediately in the open task.
-- **R39 · Independent Neon drafts.** Open the sidebar pen to type or paste text, or import a selection or draft. Only imported text can replace chat content after confirmation. Auto-approved Codex MCP calls no longer prompt for input.
-- **R38 · Codex MCP permissions.** Allow a server for one attached session or remember its exact name across Vedex projects and restarts. This includes new, write and delete tools. Review or revoke server grants in **Settings → Threads → MCP permissions**. Native per-tool approvals remain separate.
-- **R37 · Neon writing.** On local Windows desktops, enable **Settings → Threads → Neon writing**, then use the sidebar pen on selected text or the entire draft. Review the full unredacted prompt before sending it to your personal Gemini account. Compare and replace manually. Requires Neon Bridge protocol 4 and the Chrome side panel. Set `NEON_BRIDGE_HOME` to the installed bridge directory before launch if needed.
-- **R36 · Windows and model selection.** Vedex restores the window position, size and maximized state. If the old display is gone, the window returns to the primary screen. Option lists open at the current choice. Long names wrap and show in full on hover. Common settings have Chinese labels, while model names stay as supplied.
-- **R36 · Tool output.** Vedex spaces out repeated full updates based on their size. Final results appear immediately and terminal output still streams incrementally.
-- **R35 · Messages and history.** Stopping a turn returns unsent queued messages to the composer. A closed session or rejected message leaves the queue for your next send. Fixes cover ACP follow-ups after a stop and Codex history after undoing or forking a conversation.
-- **R34 · Composer.** Shorter menus put the speed control next to the model.
-- **R33 · Windows and accounts.** Local file links work again and Codex refreshes the model list after account changes.
-- **R32 · History and delivery.** Vedex loads large tool results on demand, prefetches history in both directions and supports cancelling pending messages and recovering delivery receipts.
+To upgrade, quit the previous app from the tray and extract the new package into the same folder. Keep any existing `computer-host` and `browser-host` directories. If you move the app, update shortcuts, login entries and host paths.
 
-**R31 benchmark.** In a Windows test with 3,002 prior prompts and a simulated Codex server, median time from Enter to the first visible text fell from 962 ms to 148 ms over six follow-up turns. This measures the desktop client. Cloud model latency was outside the test.
+Vedex uses `%USERPROFILE%\.verre` by default. Set `VERRE_HOME` before launch to choose another directory. Back up this directory before upgrading. When switching from Verre, quit Verre first so two clients cannot write the same preferences or run scheduled tasks twice. The agents manage their own native history.
 
-## Choosing between Vedex and Verre
+## Everyday use
 
-Choose Vedex for local Windows work with Codex and DSH, fixed project order, cache statistics and scheduled follow-ups. Choose [Verre](https://github.com/EveningStudy/verre/releases) for remote approvals from a phone, voice input or custom agents.
-
-| Workflow | Verre 0.8.1 (original comparison) | Vedex 0.8.6 R36 |
-| --- | --- | --- |
-| Agents and languages | 24 built-in agents, custom ACP commands and 8 UI languages | Codex, DSH, OpenCode and Pi only. English and Simplified Chinese. |
-| Projects and archives | Sidebar groups for in-progress and archived threads. Inactive projects move to Older projects. | All projects stay listed, with optional manual ordering. No in-progress group. Archives move to Settings. |
-| Input and replies | Shift+Enter for a line break and optional offline dictation | Alt+Enter for a line break. No dictation. Answer structured Codex questions in a dialog and read the questions and answers directly in history. |
-| First DSH message | The standard ACP flow exposes more conversation options after sending. | Choose the model and reasoning effort before sending with the standard DSH profile. See DSH balance alongside Codex limits. |
-| Pinned conversations | A separate Pinned group in the sidebar | Pinned and unread conversations stay in their original group. Pinned conversations appear once, at the top. |
-| Computer Use | No dedicated Windows host toggle | Optional host for window screenshots, clicks and keyboard input, with a Windows 10 1909 capture adapter. |
-| Browser / Chrome | No dedicated browser host toggles | Enable Edge and Chrome separately to navigate, interact with pages and take screenshots via Playwright MCP. |
-| Scheduled work | No built-in local scheduler panel | Schedule Codex or DSH prompts in new or continuing conversations. |
-| Access and updates | Device pairing, remote access and upstream updates | Local embedded service only. No pairing, remote access or upstream updater. Update manually. |
-
-## Enabling Computer Use and Browser on Windows
-
-These optional hosts work with Codex. Vedex runs without them. Extract the add-ons you need beside `Vedex.exe`.
-
-- **Computer Use** needs `computer-host`. Check that `computer-host/runtime.txt` points to the local Codex resources directory. Codex can list and activate authorized windows, capture their contents and use the mouse and keyboard.
-- **Browser (Edge)** and **Chrome** share `browser-host` and require Node.js and the selected browser. Codex can navigate, inspect page snapshots, click, fill forms and take screenshots. Each browser opens in isolation, without taking over existing tabs or reusing personal logins.
-
-Under **Settings → Agents → Codex → Extra arguments**, select **+ Computer Use**, **+ Browser (Edge)** or **+ Chrome** and save. The change applies to newly started Codex processes. Codex requests approval for tool calls. Update host paths if you move the installation.
-
-## Scheduled tasks
-
-Open **Scheduled tasks → New task**. Enter a prompt and choose once, daily, weekdays (Monday through Friday), weekly or a fixed interval in minutes. Times are local. You can run a task immediately, pause it or inspect its run history.
-
-| Conversation mode | What happens on each run |
+| Task | Where to start |
 | --- | --- |
-| New conversation each time (default) | Each run starts independently. Existing R27 tasks keep this behavior. |
-| Reuse task conversation | The first run creates a dedicated conversation. Later runs continue there, keeping context across follow-ups. |
-| Use an existing conversation | Search resumable conversations by title, folder or ID. The prompt goes into the selected conversation using its agent, working directory and current settings. |
+| Organize projects | Move a project up or down in its menu to save the order, or restore sorting by recent activity. Pinned conversations stay in their original group. |
+| Find a conversation | Use the search button at the bottom of the sidebar. Review or restore archived conversations in **Settings → Threads**. |
+| Change model or access | Speed, model and reasoning stay in the composer. Open **More options** for access, approvals and writing modes. Hover to inspect elevated permissions. |
+| Edit a message | Press **Alt+Enter** for a line break. Press **Esc** to put aside a Codex question dialog without losing answers. |
+| Ask a side question | Use `/btw`. Each thread accepts one side question at a time. If it fails, Vedex restores it only when the side draft is empty. |
+| Check usage | The Codex cache rate is the share of input tokens served from cache across the conversation. Hover for the latest request. DSH can show the available balance. |
 
-**Keep Vedex running**, including in the tray. Missed runs are skipped. A busy conversation or one waiting for input skips that run. An unavailable target fails the run without opening another conversation. Normal approvals still apply. Prompts are stored in plain text in `schedules.json` in the local data directory. Keep secrets out of them.
+New Codex quick chats start under `%USERPROFILE%\Documents\Codex\YYYY-MM-DD\new-chat`. Later chats that day use numbered suffixes. DSH quick chats share `%USERPROFILE%\Documents\DeepSeek`. Project conversations keep the directory you selected.
 
-## Other workflow changes
+**Check the rollback scope before editing an earlier prompt.** Rolling back can remove that turn and later messages. Changes to files on disk remain.
 
-### Projects and conversations
+## Write with Neon
 
-- **Keep projects in a fixed order.** All projects stay visible. Move one up or down from its **…** menu to save the order. New projects go last. The same menu can restore sorting by recent activity.
-- **Keep the sidebar short.** There are no separate *In progress* or *Archived* groups. Search, open or restore archived conversations under **Settings → Threads → Archived**. Internal Codex `Guardian review` tasks are omitted from the conversation list, child counts and delegation cards.
-- **Edit a stopped request.** Choose **Edit from here** on the last interrupted prompt. If the composer is empty and the full prompt can be recovered, it goes straight back into the composer. Vedex asks for confirmation for earlier messages, completed turns, existing drafts or background terminals whose status is active or unknown. Rolling back removes the selected turn and subsequent turns from history. **Changes to files on disk remain.**
-- **Answer Codex questions in a dialog.** Structured questions open above the composer. Press **Esc** to put the dialog aside and reopen it later with your answers intact. Use **Alt+Enter** for a line break.
+Install a Neon Bridge that supports protocol 4, open the Neon side panel in Chrome and enable Neon writing in **Settings → Threads**. For a custom installation, set `NEON_BRIDGE_HOME` before launching Vedex.
 
-### Codex and DeepSeek
+Use the pen at the bottom of the sidebar to type text or import a selection or draft. Pick a purpose and style, add instructions and expand the full preview. Submitting sends **unredacted text** to the current personal Gemini account. Check that you have permission to share the material first.
 
-| Area | Vedex behavior |
-| --- | --- |
-| DSH model selection | With the standard ACP profile, choose the model and reasoning effort before sending the first message. Reading the local model catalog creates no empty conversation. |
-| DSH history and balance | Read older v0 and v3 logs, including Zstandard-compressed files. Hide setup-only sessions. Show the available DSH balance alongside Codex limits. |
-| Codex cache | Below the composer, see the conversation's cumulative cached input tokens divided by total input tokens, to two decimal places. Hover for the latest request. |
-| Elapsed time | Each new turn starts its own clock, even if restored history lacks an end marker. Follow-ups in the same turn keep the original start time. |
-| MCP approvals | Where Codex offers session approval, grant it for one tool on one MCP server in the current conversation only. |
-| Activity and errors | The collapsed row summarizes commands, files and tool calls. Expand it for failed attempts, exit codes and output. Routine approvals and startup notices stay out of the way. Rejections, interruptions and configuration errors remain visible. |
+Compare or copy the result. Only imported text can replace chat content, and replacement requires confirmation. The revised draft stays unsent.
 
-**New quick chats** use a working directory specific to the agent. Existing conversations and folders you select explicitly keep their paths.
+## Schedule work
 
-| Agent | Default Windows directory |
-| --- | --- |
-| Codex | `%USERPROFILE%\Documents\Codex\YYYY-MM-DD\new-chat`, then `new-chat-2`, `new-chat-3`, … |
-| DSH | `%USERPROFILE%\Documents\DeepSeek` shared by new quick chats |
+Open the clock at the bottom of the sidebar and create a task. Choose a single run, daily, weekdays, weekly or a fixed interval in minutes. Times are local. Each run can start a new conversation, continue a dedicated task conversation or use an existing resumable one.
 
-### Long sessions and Windows integration
+Keep Vedex running, including in the tray. Missed runs are skipped. A busy conversation or one waiting for input skips that run. An unavailable target records a failure. From the task list you can pause a task, run it now or review its history. Normal approvals apply. Prompts are stored in plain text in `schedules.json` in the data directory. Keep secrets out of prompts.
 
-- R31 limits the number of decorative timeline marks while keeping every turn accessible. It delivers the first message chunk immediately, batches adjacent text from the same item and streams terminal output incrementally. Concurrent recovery requests for one conversation share a snapshot.
-- Codex reads independent project settings concurrently. The selected model, reasoning effort, approvals and context stay unchanged.
-- Listing agents or browsing history leaves unused agents stopped. Selecting DSH starts the ACP handshake while you type. Separate conversations across projects can share the initialized process until idle release or manual disconnect.
-- Vedex batches consecutive text fragments and progress updates from the same MCP call. Renames and archives appear immediately and revert if saving fails. Loaded messages stay visible during reconnection.
-- History indexing reuses previously identified Codex rollout segments. Background scans reuse database results while the database and its WAL file remain unchanged.
-- Minimizing the window or sending it to the tray pauses display timers and requests a lower WebView2 memory target. Background tasks and notifications continue.
-- The portable app supports desktop notifications, interactive HTML and image previews.
+## MCP permissions and optional hosts
 
-## Building or switching from Verre
+A Codex approval card can authorize an entire MCP server for the current connection or remember the grant. Persistent grants match the server name across projects and restarts. They include future tools on that server, including tools that write or delete data. Review and revoke grants in **Settings → Threads → MCP permissions**. Per-tool approvals remain separate.
 
-1. Follow the [Windows x64 build guide](docs/windows-r3.md) to produce `Vedex.exe`. The EXE bundles the WebView2 loader. Windows still needs the WebView2 runtime.
-2. Quit Verre, including its tray process. Vedex reuses `%USERPROFILE%\.verre` or your existing `VERRE_HOME`. Keep your current profile and update any shortcuts or login entries that point to the old executable.
+For desktop or browser control, extract the relevant host next to `Vedex.exe`. Enable it under **Settings → Agents → Codex → Extra arguments** and save. Newly started Codex processes pick up the change.
+
+- **Computer Use** needs `computer-host`. Check that `runtime.txt` points to the local Codex resources. Authorized tools can capture windows and use the keyboard and mouse.
+- **Edge and Chrome** share `browser-host`. Install Node.js and the selected browser. Each runs in isolation without reusing personal sign-ins.
+
+## Interface and performance in 1.0.0
+
+Conversation titles wrap in the sidebar. Projects use icons. The conversation header identifies the agent, while replies show the time. Settings, Neon, schedules and dialogs follow the active theme, including existing custom palettes.
+
+Long conversations open at the latest messages and load history as you scroll. Streaming replies reuse completed paragraphs. When switching quickly, Vedex keeps at most one eligible idle subscription for up to four seconds while releasing the previous view.
+
+## Origins
+
+Vedex builds on [Verre v0.8.6](https://github.com/EveningStudy/verre/tree/v0.8.6) with Tauri, React, TypeScript and Rust. We integrate selected upstream changes. Thanks to EveningStudy and the Verre contributors. The Windows app uses a local embedded service and manual upgrades.
 
 [MIT license](LICENSE) · [Third-party notices](apps/web/THIRD_PARTY_NOTICES.md)

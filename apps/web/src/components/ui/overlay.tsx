@@ -7,6 +7,7 @@ import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
 import { CheckIcon, XIcon } from "lucide-react";
 import type * as React from "react";
 import { useEffect, useRef, useState } from "react";
+import { useT } from "~/i18n";
 import { cn } from "~/lib/utils";
 
 export const TooltipProvider = TooltipPrimitive.Provider;
@@ -214,20 +215,21 @@ export function DialogPopup({
   children,
   className,
   showClose = true,
-  blur = true,
+  animate = true,
   position = "center",
 }: {
   children: React.ReactNode;
   className?: string;
   showClose?: boolean;
-  blur?: boolean;
+  animate?: boolean;
   position?: "center" | "top";
 }) {
+  const t = useT();
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Backdrop className={cn(
-        "fixed inset-0 z-50",
-        blur ? "dialog-backdrop transition-all duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0" : "bg-background/80",
+        "dialog-backdrop fixed inset-0 z-50",
+        animate && "motion-safe:transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0",
       )} />
       <div
         className={cn(
@@ -237,14 +239,14 @@ export function DialogPopup({
       >
         <DialogPrimitive.Popup
           className={cn(
-            "pointer-events-auto relative row-start-2 flex max-h-full min-h-0 w-full max-w-lg min-w-0 flex-col rounded-2xl border text-popover-foreground outline-none",
-            blur ? "dialog-glass transition-[scale,opacity] duration-200 data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:scale-98 data-starting-style:opacity-0" : "bg-popover shadow-lg",
+            "dialog-surface pointer-events-auto relative row-start-2 flex max-h-full min-h-0 w-full max-w-lg min-w-0 flex-col rounded-2xl border text-popover-foreground outline-none",
+            animate && "motion-safe:transition-[scale,opacity] duration-150 data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:scale-98 data-starting-style:opacity-0",
             className,
           )}
         >
           {children}
           {showClose ? (
-            <DialogPrimitive.Close className="absolute end-2 top-2 inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground sm:size-7">
+            <DialogPrimitive.Close aria-label={t("common.close")} className="absolute end-3 top-3 inline-flex size-8 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-ring text-muted-foreground hover:bg-accent hover:text-foreground sm:size-7">
               <XIcon className="size-4" />
             </DialogPrimitive.Close>
           ) : null}

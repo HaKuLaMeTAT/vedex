@@ -32,7 +32,7 @@ def main():
     if not args.release:
         manifest = Path(__file__).resolve().parents[1] / "apps/web/package.json"
         web = json.loads(manifest.read_text(encoding="utf-8"))
-        args.release = f"{web['version']}-{web['vedexRevision']}"
+        args.release = web["version"]
     prefix = f"Vedex-{args.release}"
     files = ["Vedex.exe", "LICENSE"]
     if (args.stage / "verification.md").is_file():

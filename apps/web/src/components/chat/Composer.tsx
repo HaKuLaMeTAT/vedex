@@ -249,7 +249,6 @@ const ComposerOptions = memo(function ComposerOptions(
             <Tip label={moreLabel}>
               <PopoverTrigger disabled={props.readOnly} className={cn(composerControlClass, "px-1.5")} aria-label={moreLabel}>
                 <SlidersHorizontalIcon />
-                {warnings.length > 0 ? <span aria-hidden className="absolute top-0.5 end-0.5 size-1.5 rounded-full bg-warning-foreground ring-1 ring-card" /> : null}
               </PopoverTrigger>
             </Tip>
             <PopoverPopup side="top" align="start" className="w-80 max-w-[calc(100vw-1.5rem)] rounded-xl p-1.5">

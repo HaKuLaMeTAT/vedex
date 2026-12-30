@@ -9,10 +9,10 @@ import { useStore } from "~/state/store";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/overlay";
 import { changes, matches, prompt, sessions, source, startWriting, styles, useWriting, type Snapshot, type Task, type WritingJob } from "./neon";
 
-const field = "w-full min-w-0 rounded-lg border bg-background p-2 text-foreground";
-const button = "rounded-lg border px-3 py-1.5 hover:bg-accent disabled:opacity-50";
-const primary = "rounded-lg bg-primary px-3 py-1.5 text-primary-foreground hover:opacity-90 disabled:opacity-50";
-const paper = "mt-2 whitespace-pre-wrap wrap-anywhere rounded-lg border bg-background p-3 leading-relaxed select-text";
+const field = "tool-field";
+const button = "rounded-lg border bg-card px-3 py-1.5 text-sm font-medium text-card-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
+const primary = "rounded-lg bg-primary px-4 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
+const paper = "mt-2 whitespace-pre-wrap wrap-anywhere rounded-xl border bg-background p-4 text-foreground font-normal leading-7 select-text";
 
 export function NeonButton() {
   const t = useT();
@@ -129,8 +129,9 @@ function NeonWriting({ job, capture, area, disabled }: {
 
   return (
     <Dialog open onOpenChange={open => { if (!open) hide(); }}>
-      <DialogPopup blur={false} className="max-h-[88dvh] max-w-3xl [contain:layout] gap-3 p-4 text-sm sm:p-5">
-        <div className="flex flex-wrap items-center gap-3 pe-7">
+      <DialogPopup animate={false} className="max-h-[min(90dvh,calc(100dvh-2rem))] max-w-3xl overflow-hidden [contain:layout] text-sm">
+        <div className="tool-heading flex-wrap">
+          <PenLineIcon aria-hidden />
           <DialogTitle>{t("neon.title")}</DialogTitle>
           <span className="text-xs text-muted-foreground">{t(!snapshot ? "neon.manual" : selected ? "neon.selection" : "neon.draft")} · <InputLength job={job} /></span>
           {jobs.length > 1 && <select aria-label={t("neon.tasks")} className="max-w-48 rounded-md border bg-background p-1"
@@ -140,7 +141,7 @@ function NeonWriting({ job, capture, area, disabled }: {
           <button type="button" className={button + " ms-auto"} disabled={jobs.length >= 16}
             onClick={() => startWriting()}>{t("neon.new")}</button>
         </div>
-        <div className="min-h-0 space-y-3 overflow-y-auto pe-1">
+        <div className="min-h-0 space-y-4 overflow-y-auto p-4 sm:p-5 [&_label]:text-xs [&_label]:font-medium [&_label]:text-muted-foreground">
           {phase === "edit" && <>
             <div className="space-y-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -153,11 +154,11 @@ function NeonWriting({ job, capture, area, disabled }: {
                 {!previous && snapshot && <button type="button" className={button}
                   onClick={() => update({ snapshot: undefined, input: "" })}>{t("neon.manual")}</button>}
               </div>
-              <textarea key={snapshot ? "import" : "manual"} id="neon-original" className={field + " min-h-28 leading-relaxed [contain:layout_paint]"} rows={6}
+              <textarea key={snapshot ? "import" : "manual"} id="neon-original" className={field + " min-h-28 px-4 py-3 leading-relaxed [contain:layout_paint]"} rows={6}
                 placeholder={t("neon.placeholder")} readOnly={!!snapshot || !!previous} defaultValue={original}
                 onChange={e => update({ input: e.target.value })} />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <label>{t("neon.template")}
                 <select className={field} disabled={!!previous} value={task.template} onChange={e => update({ template: e.target.value as Task["template"] })}>
                   {(Object.keys(sessions) as Task["template"][]).map(k => <option key={k} value={k}>{t(`neon.${k}`)}</option>)}
@@ -178,15 +179,15 @@ function NeonWriting({ job, capture, area, disabled }: {
               <div className="min-w-0">{t("neon.source")}<div className={paper}>{original}</div></div>
               <div className="min-w-0 font-medium">{t("neon.candidate")}<div className={paper}>{result}</div></div>
             </div>
-            {!!diff.length && <div className="wrap-anywhere text-amber-600 dark:text-amber-400">{t("neon.changes")} · {diff.join("  ")}</div>}
+            {!!diff.length && <div className="rounded-xl bg-warning-surface p-3 wrap-anywhere text-warning-foreground">{t("neon.changes")} · {diff.join("  ")}</div>}
             {task.recovered && <p>{t("neon.unconfirmed")}</p>}
           </> : !task.blank && <details open={phase !== "edit" || preview}
             onToggle={e => { if (phase === "edit") setPreview(e.currentTarget.open); }}>
-            <summary className="cursor-pointer text-muted-foreground">{t("neon.preview")}</summary>
+            <summary className="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground">{t("neon.preview")}</summary>
             {phase === "edit" ? preview && <Preview job={job} /> : <div className={paper}>{body}</div>}
           </details>}
         </div>
-        <div role="status" className="max-h-[22dvh] overflow-auto text-xs text-muted-foreground">
+        <div role="status" className="max-h-[20dvh] overflow-auto border-t bg-muted px-4 pt-3 text-xs leading-relaxed text-muted-foreground sm:px-5">
           {phase === "edit" && t("neon.warning")}
           {phase === "result" && t("neon.check")}
           {(phase === "checking" || phase === "submitting" || polling) && t(`neon.${phase}`)}
@@ -195,7 +196,7 @@ function NeonWriting({ job, capture, area, disabled }: {
           {task.tooLong && <p>{t("neon.length")}</p>}
           {stale && <p>{t("neon.stale")}</p>}
         </div>
-        <div className="flex max-h-[30dvh] flex-wrap justify-end gap-2 overflow-auto">
+        <div className="flex max-h-[25dvh] shrink-0 flex-wrap justify-end gap-2 overflow-auto bg-muted px-4 py-3 sm:px-5">
           <button className={button} onClick={hide}>{t("neon.hide")}</button>
           {!polling && phase !== "submitting" && <button className={button} onClick={() => job.close()}>{t("neon.discard")}</button>}
           {phase === "edit" && <>

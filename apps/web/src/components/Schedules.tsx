@@ -38,7 +38,7 @@ export function useSchedules(connected: boolean) {
   return { tasks, hidden, error };
 }
 
-const field = "mt-1 block w-full min-w-0 rounded-lg border bg-background px-2.5 py-2 text-sm text-foreground focus:ring-2 focus:ring-ring";
+const field = "tool-field";
 const kinds = ["once", "daily", "weekdays", "weekly", "interval"] as const;
 const dayName = (day: number) => new Date(2023, 0, 1 + day).toLocaleDateString(undefined, { weekday: "short" });
 const stamp = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
@@ -113,7 +113,7 @@ function Editor({ initial, busy, save, cancel }: {
     </label>;
   };
   const past = s.kind === "once" && new Date(s.date + "T" + s.time).getTime() <= Date.now();
-  return <form className="grid gap-4 text-sm" onSubmit={(e) => {
+  return <form className="grid min-w-0 grid-cols-1 gap-4 text-sm [&_label]:min-w-0 [&_label]:text-xs [&_label]:font-medium [&_label]:text-muted-foreground" onSubmit={(e) => {
     e.preventDefault();
     if (!past) save({ ...s, name: s.name.trim(), cwd: s.cwd.trim() });
   }}>
@@ -167,7 +167,7 @@ function Editor({ initial, busy, save, cancel }: {
     {s.mode === "reuse" && <p className="text-xs text-muted-foreground">{t("schedule.first")}</p>}
     </>}
     {(loading || error) && <p className="text-xs text-muted-foreground">{loading ? t("schedule.loading") : error}</p>}
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+    <div className="grid grid-cols-1 gap-3 rounded-2xl border bg-muted p-4 sm:grid-cols-3">
       <label>{t("schedule.frequency")}<select className={field} value={s.kind} onChange={(e) => update({ kind: e.target.value as ScheduleSpec["kind"] })}>
         {kinds.map((k) => <option key={k} value={k}>{k === "interval" ? t("schedule.intervalLabel") : t(`schedule.${k}`)}</option>)}
       </select></label>
@@ -180,7 +180,7 @@ function Editor({ initial, busy, save, cancel }: {
         : <label>{t("schedule.time")}<input type="time" className={field} required value={s.time} onChange={(e) => update({ time: e.target.value })} /></label>}
     </div>
     <p className="text-xs text-muted-foreground">{past ? t("schedule.future") : t("schedule.notice")}</p>
-    <div className="flex justify-end gap-2">
+    <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
       <Button type="button" variant="ghost" onClick={cancel}>{t("common.cancel")}</Button>
       <Button type="submit" disabled={busy || past || (existing && !targets.some((v) => v.id === s.target)) || !s.prompt.trim() || !s.name.trim()}>{t("schedule.save")}</Button>
     </div>
@@ -218,16 +218,21 @@ export function Schedules({ tasks, error }: { tasks: Schedule[]; error: string }
       </button>
     </Tip>
     <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) close(); }}>
-      <DialogPopup className="max-h-[88vh] max-w-2xl" blur={false}>
-        <div className="border-b p-5 pe-10">
-          <DialogTitle>{editing ? t(fresh ? "schedule.new" : "schedule.edit") : t("schedule.title")}</DialogTitle>
-          <DialogDescription className="mt-1">{t(editing && fresh ? "schedule.open" : "schedule.hint")}</DialogDescription>
+      <DialogPopup className="max-h-[min(90dvh,calc(100dvh-2rem))] max-w-2xl overflow-hidden" animate={false}>
+        <div className="tool-heading">
+          <Clock3Icon aria-hidden />
+          <div className="min-w-0">
+            <DialogTitle>{editing ? t(fresh ? "schedule.new" : "schedule.edit") : t("schedule.title")}</DialogTitle>
+            <DialogDescription className="mt-0.5 text-xs leading-relaxed">{t(editing && fresh ? "schedule.open" : "schedule.hint")}</DialogDescription>
+          </div>
         </div>
         {(error || failure) && <p role="alert" className="px-5 pt-3 text-sm text-destructive">{error || failure}</p>}
-        <div className="min-h-0 overflow-auto p-5">
+        <div className="min-h-0 overflow-auto p-4 sm:p-5">
           {editing ? <Editor initial={editing} busy={busy} save={(spec) => void change({ action: fresh ? "create" : "edit", spec })} cancel={close} /> : <>
-            <div className="flex items-center justify-between gap-4">
-              <span className="text-sm text-muted-foreground">{tasks.length ? t("schedule.notice") : t("schedule.empty")}</span>
+            <div className={tasks.length || error ? "flex flex-wrap items-center justify-between gap-3" : "flex flex-col items-center gap-4 py-10 text-center"}>
+              {!tasks.length && !error && <Clock3Icon aria-hidden className="size-12 rounded-2xl bg-muted p-2.5 text-muted-foreground" />}
+              {tasks.length ? <span className="min-w-48 flex-1 text-xs leading-relaxed text-muted-foreground">{t("schedule.notice")}</span>
+                : !error && <span className="text-sm font-medium">{t("schedule.empty")}</span>}
               <Button className="shrink-0" disabled={busy || !!error} onClick={() => edit(createSpec())}><PlusIcon />{t("schedule.new")}</Button>
             </div>
             {!error && tasks.map(({ spec: s, next, runs }) => {
@@ -235,13 +240,14 @@ export function Schedules({ tasks, error }: { tasks: Schedule[]; error: string }
               const running = last && ["queued", "starting", "running", "awaiting_input"].includes(last.status);
               const frequency = s.kind === "interval" ? t("schedule.interval", { n: s.minutes })
                 : [t(`schedule.${s.kind}`), s.kind === "weekly" ? dayName(s.weekday) : s.kind === "once" ? s.date : "", s.time].filter(Boolean).join(" ");
-              return <section key={s.id} className="mt-4 space-y-3 rounded-xl border p-4 text-sm">
-                <div className="flex items-center justify-between gap-2">
-                  <strong className="truncate">{s.name}</strong>
-                  <span className="text-xs text-muted-foreground">{frequency}</span>
+              return <section key={s.id} className="mt-4 space-y-3 rounded-2xl border bg-card p-4 text-sm text-card-foreground shadow-xs/5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span aria-hidden className={running ? "size-2 rounded-full bg-info-foreground" : next ? "size-2 rounded-full bg-success-foreground" : "size-2 rounded-full bg-muted-foreground/50"} />
+                  <strong className="min-w-0 flex-1 wrap-anywhere font-semibold">{s.name}</strong>
+                  <span className="rounded-lg bg-muted px-2 py-1 text-xs tabular-nums text-muted-foreground">{frequency}</span>
                 </div>
                 <p className="truncate text-xs text-muted-foreground" title={s.cwd}>{[t(`schedule.mode.${s.mode}`), s.agentId === "codex" ? "Codex" : "DSH", s.model, s.effort, s.cwd].filter(Boolean).join(" · ")}</p>
-                <p className="flex flex-wrap gap-x-4 text-xs">
+                <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums">
                   <span>{t("schedule.next")}　{next ? stamp(next) : t("schedule.off")}</span>
                   {last && <span>{t("schedule.last")}　{stamp(last.at)} · {t(`schedule.${last.status}`)}</span>}
                 </p>
@@ -249,7 +255,7 @@ export function Schedules({ tasks, error }: { tasks: Schedule[]; error: string }
                   {t("schedule.confirm")}
                   <Button variant="ghost" onClick={close}>{t("common.cancel")}</Button>
                   <Button variant="destructive" disabled={busy} onClick={() => void change({ action: "delete", id: s.id })}>{t("schedule.delete")}</Button>
-                </div> : <div className="flex flex-wrap gap-1">
+                </div> : <div className="flex flex-wrap gap-1 border-t pt-3">
                   <Button size="sm" variant="outline" disabled={busy || running} onClick={() => void change({ action: "run", id: s.id })}><PlayIcon />{t("schedule.run")}</Button>
                   <Button size="sm" variant="ghost" disabled={busy || !!error} onClick={() => void change({ action: "toggle", id: s.id, enabled: !next })}>{next && <PauseIcon />}{t(next ? "schedule.pause" : "schedule.resume")}</Button>
                   <Button size="sm" variant="ghost" disabled={busy || running} onClick={() => edit(s)}>{t("schedule.edit")}</Button>

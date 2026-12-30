@@ -371,7 +371,7 @@ export const QuestionCard = memo(function QuestionCard({
         <span className="truncate text-muted-foreground">{activeQuestion?.text}</span>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogPopup blur={false} className="max-h-[85dvh] w-[min(34rem,calc(100vw-2rem))] max-w-none">
+        <DialogPopup animate={false} className="max-h-[85dvh] w-[min(34rem,calc(100vw-2rem))] max-w-none">
           <DialogTitle className="flex items-center gap-2 px-5 pt-4 pe-12 text-base">
             <ShieldQuestionIcon className="size-5 text-primary" />
             {t("request.waiting")}

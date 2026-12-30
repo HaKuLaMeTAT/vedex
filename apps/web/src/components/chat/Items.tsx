@@ -255,20 +255,13 @@ export const UserMessage = memo(function UserMessage({
   );
 });
 
-// 仅在正文上方显示发言者，避免将名称和时间混入搜索、复制及引用内容。
-export const AnswerHeading = memo(function AnswerHeading({ threadId, ts }: { threadId: string; ts: number | null }) {
-  const agentId = useStore((s) => s.threads[threadId]?.agentId ?? s.open[threadId]?.summary.agentId ?? threadId.split(":")[0]!);
-  const name = useStore((s) => s.agents.find((agent) => agent.id === agentId)?.name);
+export const AnswerTime = memo(function AnswerTime({ ts }: { ts: number | null }) {
   const lang = useLang();
-  return (
-    <div className="mb-2 flex items-center gap-2 px-0.5 text-[0.8125rem] font-medium select-none">
-      <span className="flex size-5 items-center justify-center rounded-md bg-foreground text-background">
-        <AgentIcon agentId={agentId} className="size-3.5" />
-      </span>
-      {name ?? agentId}
-      {ts ? <span className="text-xs font-normal text-muted-foreground tabular-nums">{clockTime(ts, false, htmlLangTag(lang))}</span> : null}
+  return ts ? (
+    <div className="mb-1 px-0.5 text-xs text-muted-foreground tabular-nums select-none">
+      {clockTime(ts, false, htmlLangTag(lang))}
     </div>
-  );
+  ) : null;
 });
 
 export const AgentMessage = memo(function AgentMessage({ item }: { item: ItemOf<"agent_message"> }) {

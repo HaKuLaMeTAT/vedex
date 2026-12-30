@@ -18,7 +18,6 @@ import {
   SunIcon,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useId, useState } from "react";
-import { vedexRevision } from "../../../package.json";
 import { client } from "~/api/client";
 import { type DesktopHost, hasHost, toggleHost } from "./browserHost";
 import type {
@@ -138,7 +137,7 @@ export function SettingsView({ section }: { section: SettingsSection }) {
         <h1 className="text-sm font-medium">{t("settings.title")}</h1>
       </header>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <nav className="flex shrink-0 gap-1 overflow-x-auto border-b px-(--workspace-gutter) pb-2 [scrollbar-width:none] md:w-52 md:flex-col md:border-b-0 md:px-3 md:pb-0">
+        <nav className="flex shrink-0 gap-1 overflow-x-auto border-b px-(--workspace-gutter) pb-2 [scrollbar-width:none] md:w-44 md:flex-col md:overflow-y-auto md:border-e md:border-b-0 md:bg-muted/50 md:px-3 md:py-4 lg:w-52">
           {SECTIONS.map(({ id, icon: Icon }) => (
             <button
               key={id}
@@ -146,17 +145,17 @@ export function SettingsView({ section }: { section: SettingsSection }) {
               aria-current={section === id ? "page" : undefined}
               onClick={() => actions.navigate({ view: "settings", section: id }, true)}
               className={cn(
-                "flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-foreground/80 hover:bg-accent hover:text-foreground",
-                section === id && "bg-accent text-foreground",
+                "flex h-9 shrink-0 items-center gap-2.5 rounded-xl border border-transparent px-3 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                section === id && "border-border bg-card font-medium text-card-foreground shadow-xs",
               )}
             >
-              <Icon className="size-4 text-muted-foreground" />
+              <Icon className={cn("size-4 shrink-0", section === id && "text-info-foreground")} />
               <span className="truncate">{t(`settings.${id}`)}</span>
             </button>
           ))}
         </nav>
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-2xl px-(--workspace-gutter) pt-2 pb-16 md:pt-0">
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-3xl px-(--workspace-gutter) pt-4 pb-16 md:pt-5">
             {section === "general" ? <GeneralSection /> : null}
             {section === "threads" ? <ThreadsSection /> : null}
             {section === "appearance" ? <AppearanceSection /> : null}
@@ -175,23 +174,23 @@ export function SettingsView({ section }: { section: SettingsSection }) {
 function SectionTitle({ title, action }: { title: string; action?: ReactNode }) {
   return (
     <div className="mb-3 flex items-center justify-between gap-3">
-      <h2 className="text-base font-semibold">{title}</h2>
+      <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
       {action}
     </div>
   );
 }
 
 function Group({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("divide-y divide-border/50 overflow-hidden rounded-xl border border-border/60 bg-card/40 shadow-xs/5", className)}>{children}</div>;
+  return <div className={cn("divide-y divide-border/75 overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-xs/5", className)}>{children}</div>;
 }
 
 function Row({ label, hint, labelId, children }: { label: ReactNode; hint?: ReactNode; labelId?: string; children?: ReactNode }) {
   return (
     <div className="@container">
-      <div className="flex flex-col gap-3 px-4 py-3 @min-[32rem]:grid @min-[32rem]:grid-cols-[minmax(0,1fr)_auto] @min-[32rem]:items-center @min-[32rem]:gap-8">
+      <div className="flex flex-col gap-3 px-4 py-3.5 @min-[32rem]:grid @min-[32rem]:grid-cols-[minmax(0,1fr)_auto] @min-[32rem]:items-center @min-[32rem]:gap-8">
         <div className="min-w-0">
           <div id={labelId} className="text-sm font-medium text-foreground">{label}</div>
-          {hint ? <div className="mt-0.5 max-w-2xl text-pretty text-xs text-muted-foreground">{hint}</div> : null}
+          {hint ? <div className="mt-1 max-w-2xl text-pretty text-xs leading-relaxed text-muted-foreground">{hint}</div> : null}
         </div>
         {children ? <div className="flex shrink-0 items-center gap-2 @max-[32rem]:self-end">{children}</div> : null}
       </div>
@@ -1556,7 +1555,7 @@ function AboutSection() {
       <SectionTitle title={t("settings.about")} />
       <Group>
         <Row label={t("settings.version")}>
-          <span className="font-mono text-xs text-muted-foreground">{app?.version} {vedexRevision}</span>
+          <span className="font-mono text-xs text-muted-foreground">{app?.version}</span>
         </Row>
         <Row label={t("settings.host")}>
           <span className="font-mono text-xs text-muted-foreground">
