@@ -198,7 +198,7 @@ export const UserMessage = memo(function UserMessage({
         </div>
       ) : null}
       {text ? (
-        <div className="min-w-0 max-w-[80%] rounded-2xl bg-message px-4 py-2.5 text-message-foreground">
+        <div className="min-w-0 max-w-[85%] rounded-[1.125rem] rounded-ee-md bg-message px-4 py-2.5 text-message-foreground">
           {replies ? (
             <div className="space-y-3">
               {replies.map((reply, i) => (
@@ -255,11 +255,27 @@ export const UserMessage = memo(function UserMessage({
   );
 });
 
+// 仅在正文上方显示发言者，避免将名称和时间混入搜索、复制及引用内容。
+export const AnswerHeading = memo(function AnswerHeading({ threadId, ts }: { threadId: string; ts: number | null }) {
+  const agentId = useStore((s) => s.threads[threadId]?.agentId ?? s.open[threadId]?.summary.agentId ?? threadId.split(":")[0]!);
+  const name = useStore((s) => s.agents.find((agent) => agent.id === agentId)?.name);
+  const lang = useLang();
+  return (
+    <div className="mb-2 flex items-center gap-2 px-0.5 text-[0.8125rem] font-medium select-none">
+      <span className="flex size-5 items-center justify-center rounded-md bg-foreground text-background">
+        <AgentIcon agentId={agentId} className="size-3.5" />
+      </span>
+      {name ?? agentId}
+      {ts ? <span className="text-xs font-normal text-muted-foreground tabular-nums">{clockTime(ts, false, htmlLangTag(lang))}</span> : null}
+    </div>
+  );
+});
+
 export const AgentMessage = memo(function AgentMessage({ item }: { item: ItemOf<"agent_message"> }) {
   // A streaming reply is parsed again on each delta; deferring lets React skip stale text when busy.
   const text = useDeferredValue(item.text);
   return (
-    <div data-find-text data-quote-source className="min-w-0 px-0.5 text-sm leading-relaxed text-foreground">
+    <div data-find-text data-quote-source className="min-w-0 px-0.5 text-sm leading-[1.8] text-foreground">
       {text ? <Markdown text={text} agentMessage streaming={item.streaming || text !== item.text} className={item.streaming ? "streaming" : undefined} /> : null}
       {item.streaming && !item.text ? <span className="inline-block h-3.5 w-1.5 animate-pulse rounded-[1px] bg-foreground/55" /> : null}
     </div>

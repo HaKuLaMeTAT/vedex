@@ -9,7 +9,7 @@ import { getPrefs, rememberAgentOption, resolveSavedAgentOptions, savePrefs, use
 import { actions, newDraftKey, useStore, shownOutgoing } from "~/state/store";
 import { errorMessage, toast } from "~/state/toast";
 import { AgentIcon } from "../AgentIcon";
-import { ProjectMonogram } from "../ProjectMonogram";
+import { ProjectIcon } from "../ProjectIcon";
 import { SignInMethods } from "../SignIn";
 import { FolderBrowser } from "../FolderBrowser";
 import { MobileSidebarButton, useSidebarCollapsed } from "../Shell";
@@ -377,7 +377,7 @@ export function NewThread({ projectPath, agentId: routeAgent }: { projectPath: s
                 {selectedProject && !selectedProject.exists ? (
                   <FolderXIcon className="size-7 shrink-0 text-muted-foreground/70 max-sm:size-6" />
                 ) : (
-                  <ProjectMonogram name={selectedName} className="size-7 shrink-0 max-sm:size-6" />
+                  <ProjectIcon name={selectedName} className="size-7 shrink-0 max-sm:size-6" />
                 )}
                 <span className="min-w-0 truncate">{selectedName}</span>
               </h1>

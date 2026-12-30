@@ -29,7 +29,7 @@ const SEARCHABLE_AFTER = 12;
 
 // Trigger styling follows T3 Code's ComposerControl (MIT).
 export const composerControlClass =
-  "relative inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-(--control-radius) border border-transparent px-2 font-medium text-base text-foreground/80 outline-none transition-colors hover:bg-accent hover:text-foreground data-popup-open:bg-accent data-popup-open:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-64 sm:text-sm [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:-mx-0.5 [&_svg:not([class*='text-'])]:text-muted-foreground [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4";
+  "relative inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-(--control-radius) border border-transparent px-2 font-medium text-base text-foreground/80 outline-none transition-colors hover:bg-accent hover:text-foreground data-popup-open:bg-accent data-popup-open:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-64 sm:text-[0.8125rem] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:-mx-0.5 [&_svg:not([class*='text-'])]:text-muted-foreground [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4";
 
 function sections(choices: Choice[]) {
   const map = new Map<string, Choice[]>();
@@ -97,7 +97,7 @@ export function OptionPicker({
     emphasized && "text-foreground [&_svg:not([class*='text-'])]:text-foreground/80",
   );
   const trigger = speed ? (
-    <ZapIcon className={cn("size-3.5", current && current.value !== "default" && "fill-current text-foreground")} />
+    <ZapIcon className={cn("size-3.5", current && current.value !== "default" && "fill-current text-warning-foreground")} />
   ) : (
     <>
       {option.category !== "model" || danger || iconOnly ? <Icon /> : null}

@@ -15,7 +15,7 @@ import { Spinner } from "../ui/primitives";
 import { focusComposer } from "./Composer";
 import { isNativeForkTurnId, resolveMessageEditActions } from "./historyEdit";
 import { AnswerContext, ThreadCwdContext, UnobservedCallsContext } from "./threadContext";
-import { AnswerFooter, AgentMessage, NoticeRow, PlanCard, Reasoning, RequestItem, ToolCallRow, TurnEnd, UserMessage } from "./Items";
+import { AnswerFooter, AnswerHeading, AgentMessage, NoticeRow, PlanCard, Reasoning, RequestItem, ToolCallRow, TurnEnd, UserMessage } from "./Items";
 import { OutgoingMessage } from "./OutgoingMessage";
 import { SelectionActions } from "./SelectionActions";
 import { answerMarkdown } from "./math";
@@ -613,6 +613,8 @@ const TimelineRows = memo(function TimelineRows({ rows, model, items, threadId, 
           const isLastTurn = current.item.type === "turn_end" && current.item.id === lastTurnEndId;
           const fork = forkFor(current.item, isLastTurn);
           const item = current.item;
+          const prior = segments[index - 1];
+          const continuesAnswer = prior?.kind === "item" && prior.item.type === "agent_message" && prior.item.turnId === item.turnId;
           const isUser = item.type === "user_message";
           const editAction = isUser ? editActions.get(item.id) : undefined;
           const editLabel = editAction
@@ -637,6 +639,7 @@ const TimelineRows = memo(function TimelineRows({ rows, model, items, threadId, 
               : undefined;
           return (
             <div key={item.id} data-item-id={item.id} data-row-id={item.id} className={spacing(segments[index - 1], current)}>
+              {item.type === "agent_message" && !continuesAnswer ? <AnswerHeading threadId={threadId} ts={item.ts} /> : null}
               <ItemView
                 item={item}
                 threadId={threadId}

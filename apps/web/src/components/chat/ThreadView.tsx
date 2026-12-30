@@ -217,7 +217,7 @@ function BareHeader({ loading }: { loading: boolean }) {
   const drag = useWindowDragProps();
   const chromeClass = useHeaderChromeClass("main");
   return (
-    <header {...drag} className={cn("flex h-(--workspace-topbar-height) shrink-0 items-center gap-2 px-(--workspace-gutter)", chromeClass)}>
+    <header {...drag} className={cn("flex h-(--workspace-topbar-height) shrink-0 items-center gap-2 border-b border-border/70 px-(--workspace-gutter)", chromeClass)}>
       <MobileSidebarButton />
       {loading ? <Spinner className="size-3.5 text-muted-foreground" /> : null}
     </header>
@@ -265,7 +265,7 @@ function InlineTitle({ threadId, title, editing, onEditingChange }: { threadId: 
       data-no-drag
       onDoubleClick={() => onEditingChange(true)}
       title={t("thread.renameDblClick")}
-      className="min-w-0 cursor-default truncate text-sm font-medium text-foreground select-none"
+      className="min-w-0 cursor-default truncate text-[0.8125rem] font-semibold text-foreground select-none"
     >
       {title}
     </h1>
@@ -465,7 +465,7 @@ function ThreadHeader({ thread, threadId }: { thread: ThreadControls | undefined
           <button
             type="button"
             aria-label={agent?.name ?? summary.agentId}
-            className="inline-flex min-w-0 shrink cursor-default items-center gap-1.5 rounded-sm text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex min-w-0 shrink cursor-default items-center gap-1.5 rounded-sm text-[0.8125rem] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
             <AgentIcon agentId={summary.agentId} className="size-3.5 shrink-0" />
             {attaching && !editing ? (

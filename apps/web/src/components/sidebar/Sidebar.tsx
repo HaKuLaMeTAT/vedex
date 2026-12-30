@@ -32,7 +32,7 @@ import {
   SquareTerminalIcon,
   XIcon,
 } from "lucide-react";
-import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isGuardianReview } from "../chat/subagent";
 import type { AppInfo, Project, ThreadSummary } from "~/api/types";
 import { useT } from "~/i18n";
@@ -50,7 +50,7 @@ import { UsageOverviewButton } from "../chat/RateLimits";
 import { DeleteThreadDialog } from "../DeleteThreadDialog";
 import { FolderBrowser } from "../FolderBrowser";
 import { useNow } from "../hooks";
-import { ProjectMonogram } from "../ProjectMonogram";
+import { ProjectIcon } from "../ProjectIcon";
 import { RenameDialog } from "../RenameDialog";
 import { ThreadConnectionMenuItem, ThreadCopyMarkdownMenuItem, ThreadDeleteMenuItem, ThreadResumeMenuItem, ThreadUnreadMenuItem, toggleThreadArchive } from "../ThreadMenuActions";
 import { Button } from "../ui/button";
@@ -78,7 +78,7 @@ const PAGE = 5;
 const QUICK_KEY = "\u0000quick";
 
 const rowBase =
-  "group/sidebar-row relative flex w-full cursor-pointer select-none items-center gap-2.5 overflow-hidden rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+  "group/sidebar-row relative flex w-full cursor-pointer select-none items-start gap-2 rounded-[9px] text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 
 const ATTENTION = {
   running: { Icon: LoaderCircleIcon, className: "text-info-foreground", spin: true, label: "status.running" },
@@ -296,34 +296,26 @@ const ThreadRow = memo(function ThreadRow({
         title={context ? `${thread.title} · ${thread.cwd ?? context}` : thread.title}
         className={cn(
           rowBase,
-          "@container h-9 pe-2.5",
+          "@container min-h-9 py-2 pe-2.5",
           parentId ? "ps-4" : "ps-2.5",
-          inProject && (parentId ? "ps-6" : "ps-4.5"),
+          inProject && (parentId ? "ps-10" : "ps-8"),
           active
-            ? "bg-sidebar-row-active text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70"
+            ? "bg-sidebar-row-active text-sidebar-foreground shadow-xs ring-1 ring-inset ring-sidebar-border/60"
             : "text-sidebar-foreground hover:bg-sidebar-row-hover data-popup-open:bg-sidebar-row-hover",
         )}
       >
-        {parentId ? <CornerDownRightIcon className="size-3 shrink-0 text-sidebar-muted-foreground/60" /> : null}
+        {parentId ? <CornerDownRightIcon className="mt-1 size-3 shrink-0 text-sidebar-muted-foreground/60" /> : null}
         <span
           className={cn(
-            "flex shrink-0 items-center transition-opacity",
-            !active && !busy && !unread && "opacity-60 group-focus-within/sidebar-row:opacity-100 group-hover/sidebar-row:opacity-100",
-          )}
-        >
-          <AgentIcon agentId={thread.agentId} className="size-4" />
-        </span>
-        <span
-          className={cn(
-            "min-w-0 flex-1 truncate text-start text-sm",
+            "min-w-0 flex-1 text-start text-[0.8125rem] leading-5 wrap-anywhere whitespace-normal",
             active || busy || unread ? "font-medium text-sidebar-foreground" : "text-sidebar-foreground/80 group-hover/sidebar-row:text-sidebar-foreground",
             thread.archived && "italic",
           )}
         >
           {thread.title}
         </span>
-        {context ? <span className="max-w-[35%] shrink truncate text-xs text-sidebar-muted-foreground">{context}</span> : null}
-        {thread.pinned ? <PinIcon className="size-3 shrink-0 text-sidebar-muted-foreground/80" aria-label={t("thread.pinned")} /> : null}
+        {context ? <span className="max-w-[30%] shrink truncate text-xs leading-5 text-sidebar-muted-foreground">{context}</span> : null}
+        {thread.pinned ? <PinIcon className="mt-1 size-3 shrink-0 text-sidebar-muted-foreground/80" aria-label={t("thread.pinned")} /> : null}
         {thread.childCount > 0 && onToggleChildren ? (
           <span
             role="button"
@@ -335,7 +327,7 @@ const ThreadRow = memo(function ThreadRow({
             onKeyDown={(event) => (event.key === "Enter" || event.key === " ") && toggle(event)}
             className={cn(
               "inline-flex h-5 shrink-0 items-center gap-0.5 rounded px-1 text-[11px] tabular-nums text-sidebar-muted-foreground/80 outline-none transition-opacity hover:bg-sidebar-row-active hover:text-sidebar-foreground focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-ring",
-              !childrenOpen && "hidden group-focus-within/sidebar-row:inline-flex group-hover/sidebar-row:inline-flex pointer-coarse:inline-flex",
+              !childrenOpen && "opacity-0 group-focus-within/sidebar-row:opacity-100 group-hover/sidebar-row:opacity-100 pointer-coarse:opacity-100",
             )}
           >
             <ChevronDownIcon className={cn("size-3 transition-transform", !childrenOpen && "-rotate-90")} />
@@ -350,7 +342,7 @@ const ThreadRow = memo(function ThreadRow({
             {thread.childCount}
           </span>
         ) : null}
-        <span className="ml-auto flex h-6 shrink-0 items-center justify-end gap-1.5 tabular-nums text-secondary-label text-xs">
+        <span className="relative ms-auto flex h-5 min-w-5 shrink-0 items-center justify-end gap-1.5 text-xs tabular-nums text-sidebar-muted-foreground">
           {attaching ? (
             <Spinner className="size-3.5 text-muted-foreground" aria-label={t("thread.attaching")} />
           ) : busy ? (
@@ -376,7 +368,7 @@ const ThreadRow = memo(function ThreadRow({
                     }
                   }}
                   className={cn(
-                    "hidden size-5 items-center justify-center rounded text-sidebar-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-1 focus-visible:ring-ring group-focus-within/sidebar-row:inline-flex group-hover/sidebar-row:inline-flex",
+                    "absolute end-0 hidden size-5 items-center justify-center rounded text-sidebar-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-1 focus-visible:ring-ring group-focus-within/sidebar-row:inline-flex group-hover/sidebar-row:inline-flex",
                     active ? "hover:bg-sidebar-row-hover" : "hover:bg-sidebar-row-active",
                   )}
                 >
@@ -384,7 +376,7 @@ const ThreadRow = memo(function ThreadRow({
                 </span>
               ) : null}
               {unread ? <span className="size-1.5 rounded-full bg-info" aria-label={t("sidebar.unread")} /> : null}
-              <span className={cn(!parentId && "group-focus-within/sidebar-row:hidden group-hover/sidebar-row:hidden")}>
+              <span className={cn(!parentId && "group-focus-within/sidebar-row:invisible group-hover/sidebar-row:invisible")}>
                 {relativeTime(thread.updatedAt, t, now)}
               </span>
             </>
@@ -547,7 +539,7 @@ const ProjectHeader = memo(function ProjectHeader({ row }: { row: Extract<Sideba
           className="flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:bg-sidebar-row-hover"
         >
           {project.exists && real ? (
-            <ProjectMonogram name={project.name} className={cn("size-4 shrink-0", project.hidden && "opacity-55")} />
+            <ProjectIcon name={project.name} className={cn("size-4 shrink-0", project.hidden && "opacity-55")} />
           ) : project.exists ? (
             <FolderIcon className="size-4 shrink-0 text-sidebar-muted-foreground" />
           ) : (
@@ -555,7 +547,7 @@ const ProjectHeader = memo(function ProjectHeader({ row }: { row: Extract<Sideba
           )}
           <span
             className={cn(
-              "min-w-0 flex-1 truncate text-sm font-medium text-sidebar-foreground/90",
+              "min-w-0 flex-1 truncate text-[0.8125rem] font-medium text-sidebar-foreground/90",
               (!project.exists || project.hidden) && "text-sidebar-muted-foreground",
               real &&
                 (project.exists
@@ -759,8 +751,7 @@ function SubgroupRow({ row, onToggle }: { row: Extract<SidebarRow, { kind: "subg
   );
 }
 
-/** The sidebar can hold hundreds of projects and threads; only the rows near the viewport are
- * rendered. Every row kind has a fixed height, so offsets are exact. */
+// 标题自然换行，只测量视口及预加载区内的会话，未见过的行先按一行估算。
 function VirtualRows({
   rows,
   activeId,
@@ -780,11 +771,13 @@ function VirtualRows({
 }) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ top: 0, height: 800 });
+  const listRef = useRef<HTMLDivElement>(null);
+  const [heights, setHeights] = useState(() => new Map<string, number>());
   const offsets = useMemo(() => {
     const list = [0];
-    for (const row of rows) list.push(list.at(-1)! + rowHeight(row));
+    for (const row of rows) list.push(list.at(-1)! + (heights.get(row.key) ?? rowHeight(row)));
     return list;
-  }, [rows]);
+  }, [rows, heights]);
 
   useEffect(() => {
     const scroller = scrollerRef.current;
@@ -799,16 +792,56 @@ function VirtualRows({
   const overscan = 600;
   const start = Math.max(0, upperBound(offsets, view.top - overscan) - 1);
   const end = Math.min(rows.length, upperBound(offsets, view.top + view.height + overscan));
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const observer = new ResizeObserver((entries) => {
+      const sizes = entries.map(({ target, borderBoxSize }) => {
+        const el = target as HTMLElement;
+        return [el.dataset.threadKey!, borderBoxSize[0]?.blockSize ?? el.offsetHeight] as const;
+      });
+      setHeights((previous) => {
+        let next = previous;
+        for (const [key, height] of sizes) {
+          if (!height || (previous.get(key) ?? ROW_HEIGHT.thread) === height) continue;
+          if (next === previous) next = new Map(previous);
+          if (height === ROW_HEIGHT.thread) next.delete(key);
+          else next.set(key, height);
+        }
+        return next;
+      });
+    });
+    for (const el of list.querySelectorAll("[data-thread-key]")) observer.observe(el, { box: "border-box" });
+    return () => observer.disconnect();
+  }, [rows, start, end]);
+
+  // 向上滚动时，新测量的多行标题可能在视口之上。仅在行序不变时补偿偏移。
+  const previous = useRef({ rows, offsets });
+  useLayoutEffect(() => {
+    const before = previous.current;
+    previous.current = { rows, offsets };
+    const el = scrollerRef.current;
+    if (!el || rows !== before.rows || offsets === before.offsets) return;
+    const anchor = Math.max(0, upperBound(before.offsets, el.scrollTop) - 1);
+    const delta = offsets[anchor]! - before.offsets[anchor]!;
+    if (delta) el.scrollTop += delta;
+  }, [rows, offsets]);
+
   return (
     <div
       ref={scrollerRef}
       onScroll={(event) => setView({ top: event.currentTarget.scrollTop, height: event.currentTarget.clientHeight })}
-      className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 [scrollbar-gutter:stable]"
+      className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-2 [overflow-anchor:none] [scrollbar-gutter:stable]"
     >
       <div style={{ height: offsets.at(-1), position: "relative" }}>
-        <div style={{ transform: `translateY(${offsets[start]}px)` }}>
+        <div ref={listRef} style={{ transform: `translateY(${offsets[start]}px)` }}>
           {rows.slice(start, end).map((row) => (
-            <div key={row.key} style={{ height: rowHeight(row) }} className={row.kind === "thread" ? "pb-px" : undefined}>
+            <div
+              key={row.key}
+              data-thread-key={row.kind === "thread" ? row.key : undefined}
+              style={row.kind === "thread" ? undefined : { height: rowHeight(row) }}
+              className={row.kind === "thread" ? cn("relative pb-px", row.inProject && "before:absolute before:inset-y-0 before:start-4 before:border-s before:border-sidebar-border") : undefined}
+            >
               {row.kind === "project" ? (
                 <ProjectHeader row={row} />
               ) : row.kind === "thread" ? (
@@ -1410,13 +1443,13 @@ export function SidebarContent() {
         <div {...drag} className={cn("flex h-(--workspace-topbar-height) shrink-0 items-center gap-1 ps-4 pe-2", chromeClass)}>
           {brand ? (
             <>
-              <VerreMark className="size-4.5" />
-              <span className="ms-1 flex-1 truncate font-medium text-sm tracking-tight">{t("app.name")}</span>
+              <VerreMark className="size-5.5" />
+              <span className="ms-1 flex-1 truncate text-base font-semibold tracking-tight">{t("app.name")}</span>
             </>
           ) : null}
           <Tip label={sidebarKey ? `${t("sidebar.collapse")} · ${formatShortcut(sidebarKey)}` : t("sidebar.collapse")}>
             <Button
-              size={brand ? "icon-xs" : "icon-sm"}
+              size="icon-sm"
               variant="ghost-muted"
               aria-label={t("sidebar.collapse")}
               className={cn("max-md:hidden", !brand && "-ms-1.5")}
@@ -1425,49 +1458,31 @@ export function SidebarContent() {
               <PanelLeftCloseIcon />
             </Button>
           </Tip>
+          <Tip label={t("sidebar.newThread")} side="bottom">
+            <Button
+              size="icon-sm"
+              variant="ghost-muted"
+              aria-label={t("sidebar.newThread")}
+              aria-current={route.view === "new" && !route.projectPath ? "page" : undefined}
+              onClick={() => actions.navigate({ view: "new", projectPath: null, agentId: null })}
+              className="size-7 shrink-0 text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground active:bg-sidebar-row-active pointer-coarse:after:min-w-9"
+            >
+              <SquarePenIcon />
+            </Button>
+          </Tip>
         </div>
-        <div className="flex shrink-0 flex-col gap-1 px-2 pb-2">
-          <div className="flex items-center gap-1 pointer-coarse:gap-1.5">
-            <Tip label={paletteKey ? `${t("sidebar.search")} · ${formatShortcut(paletteKey)}` : t("sidebar.search")} side="bottom">
-              <button
-                type="button"
-                aria-keyshortcuts={ariaShortcut(paletteKey)}
-                onClick={() => useStore.setState({ paletteOpen: true })}
-                className={cn(
-                  rowBase,
-                  "h-8 min-w-0 flex-1 gap-2 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground active:bg-sidebar-row-active",
-                )}
-              >
-                <SearchIcon className="size-4 shrink-0 text-sidebar-muted-foreground transition-colors group-hover/sidebar-row:text-sidebar-foreground" />
-                <span className="min-w-0 flex-1 truncate font-medium">{t("sidebar.search")}</span>
-              </button>
-            </Tip>
-            <Tip label={t("sidebar.newThread")} side="bottom">
-              <Button
-                size="icon-sm"
-                variant="ghost-muted"
-                aria-label={t("sidebar.newThread")}
-                aria-current={route.view === "new" && !route.projectPath ? "page" : undefined}
-                onClick={() => actions.navigate({ view: "new", projectPath: null, agentId: null })}
-                className="size-7 shrink-0 text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground active:bg-sidebar-row-active pointer-coarse:after:min-w-9"
-              >
-                <SquarePenIcon />
-              </Button>
-            </Tip>
+        {scope === "verre" ? (
+          <div className="mb-2 flex items-center px-3">
+            <button
+              type="button"
+              onClick={() => setSidebarScope("all")}
+              className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border border-sidebar-border/80 bg-sidebar-row-hover/70 px-2 text-xs text-sidebar-foreground/85 transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+            >
+              <span>{t("sidebar.scopeVerreFull")}</span>
+              <XIcon className="size-3 text-sidebar-muted-foreground" />
+            </button>
           </div>
-          {scope === "verre" ? (
-            <div className="mt-1 flex items-center px-1">
-              <button
-                type="button"
-                onClick={() => setSidebarScope("all")}
-                className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border border-sidebar-border/80 bg-sidebar-row-hover/70 px-2 text-xs text-sidebar-foreground/85 transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
-              >
-                <span>{t("sidebar.scopeVerreFull")}</span>
-                <XIcon className="size-3 text-sidebar-muted-foreground" />
-              </button>
-            </div>
-          ) : null}
-        </div>
+        ) : null}
         <ProjectKeys.Provider value={projectKeys}>
           <VirtualRows
             rows={rows}
@@ -1479,8 +1494,22 @@ export function SidebarContent() {
             onToggleChildren={toggleChildren}
           />
         </ProjectKeys.Provider>
-        <footer className="flex shrink-0 items-center justify-between gap-2 px-2 pt-1 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
-          <div className="flex shrink-0 items-center gap-1">
+        <footer className="mx-2.5 flex shrink-0 items-center gap-1 border-t border-sidebar-border pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
+          <div className="flex flex-1 items-center justify-between">
+            <Tip label={paletteKey ? `${t("sidebar.search")} · ${formatShortcut(paletteKey)}` : t("sidebar.search")}>
+              <Button
+                size="icon-sm"
+                variant="ghost-muted"
+                aria-label={t("sidebar.search")}
+                aria-keyshortcuts={ariaShortcut(paletteKey)}
+                onClick={() => useStore.setState({ paletteOpen: true })}
+              >
+                <SearchIcon />
+              </Button>
+            </Tip>
+            <NeonButton />
+            <UsageOverviewButton />
+            <Schedules tasks={schedules.tasks} error={schedules.error} />
             <Tip label={t("sidebar.settings")}>
               <button
                 type="button"
@@ -1494,9 +1523,6 @@ export function SidebarContent() {
                 <SettingsIcon className="size-4 shrink-0" />
               </button>
             </Tip>
-            <NeonButton />
-            <UsageOverviewButton />
-            <Schedules tasks={schedules.tasks} error={schedules.error} />
           </div>
           {connection !== "open" ? (
             <Tip label={t("conn.lost")}>

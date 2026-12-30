@@ -90,8 +90,6 @@ function isImageFile(file: File) {
   return file.type.startsWith("image/") || (file.type === "" && IMAGE_NAME.test(file.name));
 }
 
-/** Orders composer options into fixed canonical slots across every agent:
- * model -> speed -> thinking level -> primary mode -> approval policy -> active danger. Remaining options go to overflow. */
 function dangerActive(option: ConfigOption) {
   return option.choices.some((choice) => choice.value === option.currentValue && isDangerChoice(option, choice));
 }
@@ -105,18 +103,10 @@ export function partitionOptions(options: ConfigOption[]) {
     seen.add(option.id);
     primary.push(option);
   };
-  const modes = selectable.filter((option) => option.category === "mode");
-  const primaryMode = modes.find((option) => /permission|sandbox/i.test(option.id)) ?? modes[0];
-  const approvalMode = modes.find((option) => option.id === "approvalPolicy" && option.id !== primaryMode?.id);
-
-  push(selectable.find((option) => option.category === "model"));
+  // 权限和审批始终从更多选项进入，避免切换模式时移动按钮或丢失焦点。
   push(selectable.find((option) => option.id === "serviceTier"));
+  push(selectable.find((option) => option.category === "model"));
   push(selectable.find((option) => option.category === "thought_level"));
-  push(primaryMode);
-  push(approvalMode);
-  for (const option of selectable) {
-    if (dangerActive(option)) push(option);
-  }
 
   const remaining = selectable.filter((option) => !seen.has(option.id));
   return {
@@ -587,11 +577,15 @@ export function Composer(props: ComposerProps) {
     extra.length > 0,
   );
   const overflow = [...primary.filter((_, index) => fit.hidden.has(index)), ...extra];
+  const warnings = overflow.filter(dangerActive).map((option) => {
+    const choice = option.choices.find((entry) => entry.value === option.currentValue)!;
+    return optionText(t, choice.name);
+  });
+  const moreLabel = [t("composer.moreOptions"), ...warnings].join(" · ");
   const overflowKey = overflow.map((option) => option.id).join("\n");
   const [moreOpen, setMoreOpen] = useState(false);
   useEffect(() => {
-    // A setting that leaves the open menu, such as a mode switched to skip approvals, takes the
-    // keyboard focus with it; the message box takes it over, as it does after the add menu.
+    // 窗口变宽后，移回主工具栏的设置可能带走键盘焦点。
     if (!moreOpen) return;
     const active = document.activeElement;
     if (overflow.length > 0 && active && active !== document.body) return;
@@ -707,7 +701,7 @@ export function Composer(props: ComposerProps) {
       ) : null}
       <div
         className={cn(
-          "@container relative isolate w-full rounded-2xl border border-(--composer-outline) bg-card/90 shadow-composer backdrop-blur-[var(--glass-blur)] transition-colors dark:bg-surface-raised/90 dark:shadow-[inset_0_1px_var(--composer-highlight),0_14px_32px_-18px_rgb(0_0_0/75%)]",
+          "@container relative isolate w-full rounded-[1.25rem] border border-(--composer-outline) bg-card/90 shadow-composer backdrop-blur-[var(--glass-blur)] transition-colors dark:bg-surface-raised/90 dark:shadow-[inset_0_1px_var(--composer-highlight),0_14px_32px_-18px_rgb(0_0_0/75%)]",
           dragging && "border-primary/60 ring-2 ring-primary/20",
         )}
         onDragOver={(event) => {
@@ -888,7 +882,7 @@ export function Composer(props: ComposerProps) {
           }}
           className="block max-h-[calc(var(--verre-viewport-height,100dvh)*0.4)] min-h-[3.25rem] w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-base leading-relaxed text-foreground outline-none placeholder:text-placeholder disabled:cursor-not-allowed sm:text-sm"
         />
-        <div className="flex items-end gap-1.5 px-2 pt-1 pb-2">
+        <div className="flex items-end gap-1.5 px-2.5 pt-1.5 pb-2.5">
           <div className="flex min-w-0 flex-1 items-center gap-x-0.5">
             <Menu>
               <Tip label={t("composer.add")}>
@@ -936,14 +930,16 @@ export function Composer(props: ComposerProps) {
               )}
               {overflow.length > 0 ? (
                 <Popover open={moreOpen} onOpenChange={setMoreOpen}>
-                  <Tip label={t("composer.moreOptions")}>
-                    <PopoverTrigger disabled={props.readOnly} className={cn(composerControlClass, "px-1.5")} aria-label={t("composer.moreOptions")}>
+                  <Tip label={moreLabel}>
+                    <PopoverTrigger disabled={props.readOnly} className={cn(composerControlClass, "px-1.5")} aria-label={moreLabel}>
                       <SlidersHorizontalIcon />
+                      {warnings.length > 0 ? <span aria-hidden className="absolute top-0.5 end-0.5 size-1.5 rounded-full bg-warning-foreground ring-1 ring-card" /> : null}
                     </PopoverTrigger>
                   </Tip>
-                  <PopoverPopup side="top" align="start" className="w-80 p-1.5">
+                  <PopoverPopup side="top" align="start" className="w-80 max-w-[calc(100vw-1.5rem)] rounded-xl p-1.5">
+                    <div className="mx-2 mb-1 border-b py-2 text-xs font-medium text-muted-foreground">{t("composer.moreOptions")}</div>
                     {overflow.map((option) => (
-                      <div key={option.id} className="flex min-w-0 flex-wrap items-center gap-x-3 rounded-md ps-2">
+                      <div key={option.id} className="flex min-w-0 flex-wrap items-center gap-x-3 rounded-lg py-1 ps-2 hover:bg-accent/50">
                         <span className="min-w-0 wrap-anywhere text-sm text-muted-foreground">
                           {optionText(t, option.name)}
                         </span>
