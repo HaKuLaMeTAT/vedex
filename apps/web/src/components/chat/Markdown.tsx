@@ -9,7 +9,7 @@ import { actions, useIsLocalDesktop, useStore } from "~/state/store";
 import { toast } from "~/state/toast";
 import { ContextMenu, Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger, Tip } from "../ui/overlay";
 import { useHighlighter } from "./highlight";
-import { type CitationToken, type FileRefToken, isClosedFence, isMathCodeLang, lexMarkdown, type MathRenderFn, type MathToken, tokensContainMath, useMathRenderer, type VisualizationToken } from "./math";
+import { type CitationToken, createStreamingLexer, type FileRefToken, isClosedFence, isMathCodeLang, lexMarkdown, type MathRenderFn, type MathToken, tokensContainMath, useMathRenderer, type VisualizationToken } from "./math";
 import { MermaidBlock } from "./MermaidBlock";
 import { useThreadCwd } from "./threadContext";
 import { AnswerImage, Visualization } from "./Visualization";
@@ -521,6 +521,10 @@ function decode(text: string) {
   return text.replace(/&(amp|lt|gt|quot|#39);/g, (match) => entities[match] ?? match);
 }
 
+const Paragraph = memo(function Paragraph({ token, renderMath }: { token: Tokens.Paragraph; renderMath: MathRenderFn | null }) {
+  return <p>{inline(token.tokens, renderMath, "")}</p>;
+});
+
 function blocks(tokens: Token[], renderMath: MathRenderFn | null, keyPrefix = "", streaming = false): ReactNode {
   return tokens.map((token, index) => {
     const key = `${keyPrefix}${index}`;
@@ -536,7 +540,7 @@ function blocks(tokens: Token[], renderMath: MathRenderFn | null, keyPrefix = ""
         );
       }
       case "paragraph":
-        return <p key={key}>{inline((token as Tokens.Paragraph).tokens, renderMath, `${key}.`)}</p>;
+        return <Paragraph key={key} token={token as Tokens.Paragraph} renderMath={renderMath} />;
       case "heading": {
         const heading = token as Tokens.Heading;
         const Tag = `h${Math.min(6, heading.depth + 1)}` as "h2";
@@ -625,7 +629,9 @@ export const Markdown = memo(function Markdown({
   streaming?: boolean;
   agentMessage?: boolean;
 }) {
-  const tokens = useMemo(() => lexMarkdown(text, agentMessage), [text, agentMessage]);
+  // 结束时释放流式缓存，用完整原文定稿。历史消息不保留增量状态。
+  const lexStream = useMemo(() => streaming && agentMessage ? createStreamingLexer() : null, [streaming, agentMessage]);
+  const tokens = useMemo(() => lexStream ? lexStream(text) : lexMarkdown(text, agentMessage), [text, agentMessage, lexStream]);
   const hasMath = useMemo(() => tokensContainMath(tokens), [tokens]);
   const renderMath = useMathRenderer(hasMath);
   return (

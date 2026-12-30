@@ -428,3 +428,34 @@ export function lexMarkdown(text: string, agentMessage = false): Token[] {
   });
   return tokens;
 }
+
+// 每条流式回复只复用空行前已经独立成段的正文。列表续写、跨段链接定义、
+// HTML 上下文、公式和引用编号都可能回改旧内容，从首次出现处起整体重解析。
+export function createStreamingLexer() {
+  let prefix = "";
+  let fixed: Token[] = [];
+  return (text: string): Token[] => {
+    if (prefix && !text.startsWith(prefix)) {
+      prefix = "";
+      fixed = [];
+    }
+    // 分隔空行留在活动区，后续换行仍能合并为一个 space 标记。
+    const start = prefix ? prefix.length - 2 : 0;
+    const tail = lexMarkdown(text.slice(start), true);
+    const tokens = fixed.concat(tail);
+    let offset = start;
+    let stable = 0;
+    for (let i = 0; i < tail.length; i++) {
+      const token = tail[i]!;
+      if (token.type !== "paragraph" && token.type !== "heading" && token.type !== "space") break;
+      if (/[<\[$\r\uE200]/.test(token.raw) || !text.startsWith(token.raw, offset)) break;
+      offset += token.raw.length;
+      if (tail[i + 1]?.type === "space" && text.startsWith("\n\n", offset)) {
+        prefix = text.slice(0, offset + 2);
+        stable = i + 1;
+      }
+    }
+    if (stable) fixed = tokens.slice(0, fixed.length + stable);
+    return tokens;
+  };
+}

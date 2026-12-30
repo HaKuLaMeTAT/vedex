@@ -1,6 +1,6 @@
 import type { Token, Tokens } from "marked";
 import { describe, expect, it } from "vitest";
-import { lexMarkdown, trimAutolinkUrl } from "./math";
+import { createStreamingLexer, lexMarkdown, trimAutolinkUrl } from "./math";
 
 function collectLinks(tokens: readonly Token[], out: Tokens.Link[] = []): Tokens.Link[] {
   for (const token of tokens) {
@@ -95,5 +95,32 @@ describe("assistant visualizations", () => {
     expect(lexMarkdown("```text\n" + token("sample.html") + "\n```", true)[0]?.type).toBe("code");
     expect(lexMarkdown(token("file.exe"), true)[0]?.type).not.toBe("visualization");
     expect(lexMarkdown(token("unclosed.html").slice(0, -1), true)[0]?.type).not.toBe("visualization");
+  });
+});
+
+describe("streaming agent Markdown", () => {
+  it("matches full parsing across partial blocks, late references and rewritten text", () => {
+    const lex = createStreamingLexer();
+    for (const source of [
+      "开头 **强调**\n\n## 标题\n\n正文\n\n\n末段\n---\n",
+      "第一行\n\n[资料][link]\n\n[link]: https://example.org\n",
+      "解释\n\n- 一\n\n- 二\n\n|x|y|\n|---|---|\n|1|2|",
+      "公式\n\n$$\n1\n\n+2\n$$\n\n~~~js\nlet i=1;\n~~~",
+      "a\n\nb\n\nc",
+      "a\n\n改写\n\n<ref_file path=\"src/a.ts\" />",
+      "a\n续行\r\n\r\n末段",
+    ]) {
+      for (let i = 0; i <= source.length; i++) {
+        const text = source.slice(0, i);
+        expect(lex(text)).toEqual([...lexMarkdown(text, true)]);
+      }
+    }
+  });
+
+  it("reuses completed paragraphs but invalidates the prefix on a correction", () => {
+    const lex = createStreamingLexer();
+    const before = lex("first\n\nsecond");
+    expect(lex("first\n\nsecond!")[0]).toBe(before[0]);
+    expect(lex("edited\n\nsecond!")).toEqual([...lexMarkdown("edited\n\nsecond!", true)]);
   });
 });

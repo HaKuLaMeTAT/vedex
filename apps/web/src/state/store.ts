@@ -1402,6 +1402,26 @@ function activeThreads() {
 
 const opening = new Map<string, Promise<void>>();
 const refs = new Map<string, number>();
+// 快速往返时只保留上一个会话的订阅，不复制快照或保留 DOM。仍走正常事件序号校验。
+let recentThread: { id: string; timer: number } | undefined;
+
+function cancelRecentClose(threadId: string) {
+  if (recentThread?.id !== threadId) return;
+  window.clearTimeout(recentThread.timer);
+  recentThread = undefined;
+}
+
+function canKeepRecent(thread: OpenThread) {
+  // 历史分页、单条超大结果和已展开的工具正文不占用后台名额。
+  return thread.summary.status === "idle" && !thread.summary.openQuestion && !thread.summary.archived &&
+    !thread.summary.parent && !thread.history && !thread.loadingOlder && !thread.loadingNewer &&
+    !thread.queue.length && !thread.sideAnswers.length && thread.items.length > 1 &&
+    thread.items.length <= INITIAL_HISTORY && thread.items.every((item) =>
+      (item.type !== "tool_call" || omittedBody(item)) &&
+      (item.type !== "user_message" || item.content.every((block) => block.type !== "image")),
+    );
+}
+
 const sendAttempts = new Map<string, SendAttempt>();
 /** Attempts the core confirmed it did not hand to the agent. */
 const takenBack = new Set<string>();
@@ -1930,6 +1950,7 @@ export const actions = {
 
   /** Keeps a thread open while at least one view shows it. */
   retain(threadId: string) {
+    cancelRecentClose(threadId);
     refs.set(threadId, (refs.get(threadId) ?? 0) + 1);
     closeAfterOpen.delete(threadId);
     void actions.openThread(threadId).catch(() => undefined);
@@ -1943,11 +1964,21 @@ export const actions = {
     }
     refs.delete(threadId);
     setTimeout(() => {
-      if (!refs.has(threadId)) actions.closeThread(threadId);
+      if (refs.has(threadId)) return;
+      const { route, open, connection } = get();
+      const thread = open[threadId];
+      if (route.view !== "thread" || connection !== "open" || opening.has(threadId) || !thread || !canKeepRecent(thread)) {
+        actions.closeThread(threadId);
+        return;
+      }
+      if (recentThread?.id === threadId) return;
+      if (recentThread) actions.closeThread(recentThread.id);
+      recentThread = { id: threadId, timer: window.setTimeout(() => actions.closeThread(threadId), 4_000) };
     }, 0);
   },
 
   closeThread(threadId: string) {
+    cancelRecentClose(threadId);
     if (opening.has(threadId)) {
       closeAfterOpen.add(threadId);
       return;

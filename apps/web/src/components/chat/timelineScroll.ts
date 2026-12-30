@@ -166,14 +166,27 @@ export function findRowByItemId(scroller: HTMLElement, itemId: string): HTMLElem
   return null;
 }
 
+// 时间线只在同一列按顺序排布消息。按行底边二分，避免每帧测量视口上方的所有行。
+function firstRowBelow(rows: NodeListOf<HTMLElement>, edge: number) {
+  let low = 0;
+  let high = rows.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (rows[mid]!.getBoundingClientRect().bottom <= edge) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
 /** The first item id of the first and last rows the scroller shows. */
 export function visibleRowRange(scroller: HTMLElement): { top: string; bottom: string } | null {
   const box = scroller.getBoundingClientRect();
   let top: string | null = null;
   let bottom: string | null = null;
-  for (const row of scroller.querySelectorAll<HTMLElement>("[data-row-id]")) {
+  const rows = scroller.querySelectorAll<HTMLElement>("[data-row-id]");
+  for (let i = firstRowBelow(rows, box.top + 4); i < rows.length; i++) {
+    const row = rows[i]!;
     const rect = row.getBoundingClientRect();
-    if (rect.bottom <= box.top + 4) continue;
     if (rect.top >= box.bottom - 4) break;
     const rawId = row.dataset.rowId;
     if (!rawId) continue;
@@ -188,15 +201,13 @@ export function captureVisibleAnchor(scroller: HTMLElement, accept?: (itemId: st
   const rows = scroller.querySelectorAll<HTMLElement>("[data-row-id]");
   if (rows.length === 0) return null;
   const scrollerTop = scroller.getBoundingClientRect().top;
-  for (const row of rows) {
-    const rect = row.getBoundingClientRect();
-    if (rect.bottom > scrollerTop + 4) {
-      const rawId = row.dataset.rowId;
-      if (!rawId) continue;
-      const itemId = rawId.startsWith("group:") ? rawId.slice(6) : rawId;
-      if (accept && !accept(itemId)) continue;
-      return { itemId, offset: rect.top - scrollerTop };
-    }
+  for (let i = firstRowBelow(rows, scrollerTop + 4); i < rows.length; i++) {
+    const row = rows[i]!;
+    const rawId = row.dataset.rowId;
+    if (!rawId) continue;
+    const itemId = rawId.startsWith("group:") ? rawId.slice(6) : rawId;
+    if (accept && !accept(itemId)) continue;
+    return { itemId, offset: row.getBoundingClientRect().top - scrollerTop };
   }
   const last = rows[rows.length - 1]!;
   const rawId = last.dataset.rowId;

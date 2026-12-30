@@ -1,5 +1,5 @@
 import { AlertTriangleIcon, AppWindowIcon, InfoIcon, FileIcon, ImagePlusIcon, PlusIcon, PuzzleIcon, SlashIcon, SlidersHorizontalIcon, SparklesIcon, XIcon } from "lucide-react";
-import { Fragment, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { client } from "~/api/client";
 import type { AgentInfo, ConfigOption, ContentBlock, MentionKind, MentionTarget, QueuedMessage, SlashCommand, ThreadUsage } from "~/api/types";
 import { useT } from "~/i18n";
@@ -34,6 +34,7 @@ function findTrigger(text: string, caret: number): Trigger | null {
   const before = text.slice(0, caret);
   const command = /^\/(\S*)$/.exec(before);
   if (command) return { kind: "command", query: command[1]!, start: 0, end: caret };
+  if (!before.includes("@")) return null;
   const mention = /(^|\s)@([^\s@]*)$/.exec(before);
   if (mention) return { kind: "mention", query: mention[2]!, start: caret - mention[2]!.length - 1, end: caret };
   return null;
@@ -193,6 +194,105 @@ export interface ComposerProps {
   autoFocus?: boolean;
 }
 
+// 草稿和光标变化无需重新渲染菜单及其隐藏的宽度测量副本。
+const ComposerOptions = memo(function ComposerOptions(
+  props: Pick<ComposerProps, "options" | "defaultOptions" | "readOnly" | "onOptionChange"> & {
+    textareaRef: RefObject<HTMLTextAreaElement | null>;
+  },
+) {
+  const t = useT();
+  const { textareaRef } = props;
+  const { primary, extra } = useMemo(() => partitionOptions(props.options), [props.options]);
+  const slotsRef = useRef<HTMLDivElement>(null);
+  const probeRef = useRef<HTMLDivElement>(null);
+  const fit = useComposerFit(
+    slotsRef,
+    probeRef,
+    primary.map((option) => ({ id: option.id, model: option.category === "model", danger: dangerActive(option) })),
+    extra.length > 0,
+  );
+  const overflow = [...primary.filter((_, index) => fit.hidden.has(index)), ...extra];
+  const warnings = overflow.filter(dangerActive).map((option) => {
+    const choice = option.choices.find((entry) => entry.value === option.currentValue)!;
+    return optionText(t, choice.name);
+  });
+  const moreLabel = [t("composer.moreOptions"), ...warnings].join(" · ");
+  const overflowKey = overflow.map((option) => option.id).join("\n");
+  const [moreOpen, setMoreOpen] = useState(false);
+  useEffect(() => {
+    // 窗口变宽后，移回主工具栏的设置可能带走键盘焦点。
+    if (!moreOpen) return;
+    const active = document.activeElement;
+    if (overflow.length > 0 && active && active !== document.body) return;
+    setMoreOpen(false);
+    textareaRef.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [overflowKey]);
+  const iconProbe = primary.find((option) => option.id !== "serviceTier" && option.category !== "model") ?? primary[0];
+  return (
+    <>
+      <div ref={slotsRef} className={cn("flex min-w-0 flex-1 items-center gap-x-0.5", fit.wrap && "flex-wrap gap-y-1")}>
+        {primary.map((option, index) =>
+          fit.hidden.has(index) ? null : (
+            <OptionPicker
+              key={option.id}
+              option={option}
+              defaultValue={props.defaultOptions?.[option.id]}
+              iconOnly={fit.iconOnly.has(index)}
+              disabled={props.readOnly}
+              onChange={(value) => props.onOptionChange(option.id, value)}
+            />
+          ),
+        )}
+        {overflow.length > 0 ? (
+          <Popover open={moreOpen} onOpenChange={setMoreOpen}>
+            <Tip label={moreLabel}>
+              <PopoverTrigger disabled={props.readOnly} className={cn(composerControlClass, "px-1.5")} aria-label={moreLabel}>
+                <SlidersHorizontalIcon />
+                {warnings.length > 0 ? <span aria-hidden className="absolute top-0.5 end-0.5 size-1.5 rounded-full bg-warning-foreground ring-1 ring-card" /> : null}
+              </PopoverTrigger>
+            </Tip>
+            <PopoverPopup side="top" align="start" className="w-80 max-w-[calc(100vw-1.5rem)] rounded-xl p-1.5">
+              <div className="mx-2 mb-1 border-b py-2 text-xs font-medium text-muted-foreground">{t("composer.moreOptions")}</div>
+              {overflow.map((option) => (
+                <div key={option.id} className="flex min-w-0 flex-wrap items-center gap-x-3 rounded-lg py-1 ps-2 hover:bg-accent/50">
+                  <span className="min-w-0 wrap-anywhere text-sm text-muted-foreground">
+                    {optionText(t, option.name)}
+                  </span>
+                  <div className="ms-auto flex min-w-0 max-w-full">
+                    <OptionPicker
+                      option={option}
+                      defaultValue={props.defaultOptions?.[option.id]}
+                      disabled={props.readOnly}
+                      onChange={(value) => props.onOptionChange(option.id, value)}
+                      fullWidth
+                    />
+                  </div>
+                </div>
+              ))}
+            </PopoverPopup>
+          </Popover>
+        ) : null}
+      </div>
+      <div ref={probeRef} aria-hidden inert className="pointer-events-none invisible absolute top-0 left-0 flex w-max items-center">
+        {primary.map((option) => (
+          <span key={option.id} data-probe="option" className="flex">
+            <OptionPicker option={option} defaultValue={props.defaultOptions?.[option.id]} disabled onChange={() => undefined} />
+          </span>
+        ))}
+        {iconProbe ? (
+          <span data-probe="icon" className="flex">
+            <OptionPicker option={iconProbe} iconOnly disabled onChange={() => undefined} />
+          </span>
+        ) : null}
+        <span data-probe="more" className={cn(composerControlClass, "px-1.5")}>
+          <SlidersHorizontalIcon />
+        </span>
+      </div>
+    </>
+  );
+});
+
 export function Composer(props: ComposerProps) {
   const t = useT();
   const { text: draft, attachments } = useStore((s) => s.drafts[props.draftKey] ?? emptyDraft);
@@ -309,7 +409,8 @@ export function Composer(props: ComposerProps) {
 
   useLayoutEffect(() => {
     const area = textareaRef.current;
-    if (!area) return;
+    // 支持原生自适应的 WebView 交给浏览器布局，避免每次输入先清空高度再强制测量。
+    if (!area || CSS.supports("field-sizing", "content")) return;
     const parent = area.parentElement;
     const prevMin = parent?.style.minHeight ?? "";
     if (parent && parent.offsetHeight > 0) parent.style.minHeight = `${parent.offsetHeight}px`;
@@ -567,33 +668,6 @@ export function Composer(props: ComposerProps) {
     if (props.onSideQuestion?.(question)) actions.updateDraft(props.draftKey, () => emptyDraft);
   };
 
-  const { primary, extra } = useMemo(() => partitionOptions(props.options), [props.options]);
-  const slotsRef = useRef<HTMLDivElement>(null);
-  const probeRef = useRef<HTMLDivElement>(null);
-  const fit = useComposerFit(
-    slotsRef,
-    probeRef,
-    primary.map((option) => ({ id: option.id, model: option.category === "model", danger: dangerActive(option) })),
-    extra.length > 0,
-  );
-  const overflow = [...primary.filter((_, index) => fit.hidden.has(index)), ...extra];
-  const warnings = overflow.filter(dangerActive).map((option) => {
-    const choice = option.choices.find((entry) => entry.value === option.currentValue)!;
-    return optionText(t, choice.name);
-  });
-  const moreLabel = [t("composer.moreOptions"), ...warnings].join(" · ");
-  const overflowKey = overflow.map((option) => option.id).join("\n");
-  const [moreOpen, setMoreOpen] = useState(false);
-  useEffect(() => {
-    // 窗口变宽后，移回主工具栏的设置可能带走键盘焦点。
-    if (!moreOpen) return;
-    const active = document.activeElement;
-    if (overflow.length > 0 && active && active !== document.body) return;
-    setMoreOpen(false);
-    textareaRef.current?.focus();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [overflowKey]);
-  const iconProbe = primary.find((option) => option.id !== "serviceTier" && option.category !== "model") ?? primary[0];
   const stop = cancellable
     ? { label: t("composer.cancelSend"), run: () => void actions.cancelSend(props.draftKey) }
     : props.running && props.onStop
@@ -880,7 +954,7 @@ export function Composer(props: ComposerProps) {
               submit();
             }
           }}
-          className="block max-h-[calc(var(--verre-viewport-height,100dvh)*0.4)] min-h-[3.25rem] w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-base leading-relaxed text-foreground outline-none placeholder:text-placeholder disabled:cursor-not-allowed sm:text-sm"
+          className="block [field-sizing:content] max-h-[calc(var(--verre-viewport-height,100dvh)*0.4)] min-h-[3.25rem] w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-base leading-relaxed text-foreground outline-none placeholder:text-placeholder disabled:cursor-not-allowed sm:text-sm"
         />
         <div className="flex items-end gap-1.5 px-2.5 pt-1.5 pb-2.5">
           <div className="flex min-w-0 flex-1 items-center gap-x-0.5">
@@ -915,64 +989,13 @@ export function Composer(props: ComposerProps) {
               </MenuPopup>
             </Menu>
             {props.leading}
-            <div ref={slotsRef} className={cn("flex min-w-0 flex-1 items-center gap-x-0.5", fit.wrap && "flex-wrap gap-y-1")}>
-              {primary.map((option, index) =>
-                fit.hidden.has(index) ? null : (
-                  <OptionPicker
-                    key={option.id}
-                    option={option}
-                    defaultValue={props.defaultOptions?.[option.id]}
-                    iconOnly={fit.iconOnly.has(index)}
-                    disabled={props.readOnly}
-                    onChange={(value) => props.onOptionChange(option.id, value)}
-                  />
-                ),
-              )}
-              {overflow.length > 0 ? (
-                <Popover open={moreOpen} onOpenChange={setMoreOpen}>
-                  <Tip label={moreLabel}>
-                    <PopoverTrigger disabled={props.readOnly} className={cn(composerControlClass, "px-1.5")} aria-label={moreLabel}>
-                      <SlidersHorizontalIcon />
-                      {warnings.length > 0 ? <span aria-hidden className="absolute top-0.5 end-0.5 size-1.5 rounded-full bg-warning-foreground ring-1 ring-card" /> : null}
-                    </PopoverTrigger>
-                  </Tip>
-                  <PopoverPopup side="top" align="start" className="w-80 max-w-[calc(100vw-1.5rem)] rounded-xl p-1.5">
-                    <div className="mx-2 mb-1 border-b py-2 text-xs font-medium text-muted-foreground">{t("composer.moreOptions")}</div>
-                    {overflow.map((option) => (
-                      <div key={option.id} className="flex min-w-0 flex-wrap items-center gap-x-3 rounded-lg py-1 ps-2 hover:bg-accent/50">
-                        <span className="min-w-0 wrap-anywhere text-sm text-muted-foreground">
-                          {optionText(t, option.name)}
-                        </span>
-                        <div className="ms-auto flex min-w-0 max-w-full">
-                          <OptionPicker
-                            option={option}
-                            defaultValue={props.defaultOptions?.[option.id]}
-                            disabled={props.readOnly}
-                            onChange={(value) => props.onOptionChange(option.id, value)}
-                            fullWidth
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </PopoverPopup>
-                </Popover>
-              ) : null}
-            </div>
-            <div ref={probeRef} aria-hidden inert className="pointer-events-none invisible absolute top-0 left-0 flex w-max items-center">
-              {primary.map((option) => (
-                <span key={option.id} data-probe="option" className="flex">
-                  <OptionPicker option={option} defaultValue={props.defaultOptions?.[option.id]} disabled onChange={() => undefined} />
-                </span>
-              ))}
-              {iconProbe ? (
-                <span data-probe="icon" className="flex">
-                  <OptionPicker option={iconProbe} iconOnly disabled onChange={() => undefined} />
-                </span>
-              ) : null}
-              <span data-probe="more" className={cn(composerControlClass, "px-1.5")}>
-                <SlidersHorizontalIcon />
-              </span>
-            </div>
+            <ComposerOptions
+              textareaRef={textareaRef}
+              options={props.options}
+              defaultOptions={props.defaultOptions}
+              readOnly={props.readOnly}
+              onOptionChange={props.onOptionChange}
+            />
           </div>
           <input
             ref={fileInputRef}

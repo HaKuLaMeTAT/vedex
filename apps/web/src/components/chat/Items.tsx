@@ -272,11 +272,11 @@ export const AnswerHeading = memo(function AnswerHeading({ threadId, ts }: { thr
 });
 
 export const AgentMessage = memo(function AgentMessage({ item }: { item: ItemOf<"agent_message"> }) {
-  // A streaming reply is parsed again on each delta; deferring lets React skip stale text when busy.
-  const text = useDeferredValue(item.text);
+  // 状态层已按批次合并增量，直接展示最新一批，避免连续输入饿死延迟渲染。
+  const text = item.text;
   return (
     <div data-find-text data-quote-source className="min-w-0 px-0.5 text-sm leading-[1.8] text-foreground">
-      {text ? <Markdown text={text} agentMessage streaming={item.streaming || text !== item.text} className={item.streaming ? "streaming" : undefined} /> : null}
+      {text ? <Markdown text={text} agentMessage streaming={item.streaming} className={item.streaming ? "streaming" : undefined} /> : null}
       {item.streaming && !item.text ? <span className="inline-block h-3.5 w-1.5 animate-pulse rounded-[1px] bg-foreground/55" /> : null}
     </div>
   );

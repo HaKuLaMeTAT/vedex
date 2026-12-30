@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type FollowMode, shouldAutoLoadNewer, shouldAutoLoadOlder, shouldPrefillLatest } from "./timelineScroll";
+import { captureVisibleAnchor, type FollowMode, shouldAutoLoadNewer, shouldAutoLoadOlder, shouldPrefillLatest, visibleRowRange } from "./timelineScroll";
 
 describe("shouldAutoLoadOlder", () => {
   const now = 1000;
@@ -59,5 +59,33 @@ describe("shouldPrefillLatest", () => {
     expect(shouldPrefillLatest({ ...short, scrollHeight: 900 }, 0)).toBe(true);
     expect(shouldPrefillLatest({ ...short, scrollHeight: 1400 }, 0)).toBe(false);
     expect(shouldPrefillLatest(short, 3)).toBe(false);
+  });
+});
+
+describe("timeline row measurements", () => {
+  function timeline(top: number, bottom: number) {
+    const edges = [0, 24, 24, 58, 200, 218];
+    const rows = edges.slice(1).map((edge, i) => ({
+      dataset: { rowId: i === 2 ? "group:tool" : String(i) },
+      getBoundingClientRect: () => ({ top: edges[i], bottom: edge }),
+    }));
+    return {
+      getBoundingClientRect: () => ({ top, bottom }),
+      querySelectorAll: () => rows,
+    } as unknown as HTMLElement;
+  }
+
+  it("skips collapsed rows, applies the four-pixel inset and resolves group anchors", () => {
+    const scroller = timeline(20, 62);
+    expect(visibleRowRange(scroller)).toEqual({ top: "tool", bottom: "tool" });
+    expect(captureVisibleAnchor(scroller)).toEqual({ itemId: "tool", offset: 4 });
+    expect(captureVisibleAnchor(scroller, (id) => id === "3")).toEqual({ itemId: "3", offset: 38 });
+  });
+
+  it("keeps a partially visible tall row and falls back to the last row past the end", () => {
+    expect(visibleRowRange(timeline(100, 218))).toEqual({ top: "3", bottom: "4" });
+    expect(visibleRowRange(timeline(220, 300))).toBeNull();
+    expect(captureVisibleAnchor(timeline(220, 300))).toEqual({ itemId: "4", offset: -20 });
+    expect(captureVisibleAnchor(timeline(220, 300), () => false)).toBeNull();
   });
 });
